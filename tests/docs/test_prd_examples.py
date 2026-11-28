@@ -49,8 +49,15 @@ EXPECTED_RUN_BLOCKS = 22
 #: outside the two sections this harness used to name.
 CORPUS_PAGES = prd_examples.PRD_PAGES
 CORPUS = {page.name: prd_examples.collect_page(page) for page in CORPUS_PAGES}
-EXPECTED_CORPUS_PAGES = 15
-EXPECTED_CORPUS_BLOCKS = 124
+#: The census below is a claim about the *corpus*, so it moves with the corpus:
+#: adding a PRD page (or a block to one) means bumping these four numbers in the
+#: same commit as the page. PRD 16 landed without that bump, and the suite went
+#: red on bookkeeping rather than on behaviour \u2014 which is the failure this pin
+#: exists to make loud, but also the reason the cost of a new page is a second
+#: edit. ``prds/check_consistency.py`` prints the same split as an ``ok`` line,
+#: so the two gates agree on the shape rather than each trusting its own count.
+EXPECTED_CORPUS_PAGES = 16
+EXPECTED_CORPUS_BLOCKS = 129
 EXPECTED_CORPUS_RUN_BLOCKS = 34
 EXPECTED_CORPUS_UNMARKED = 0
 
@@ -257,7 +264,7 @@ def test_run_marked_blocks_execute_in_file_order() -> None:
 def test_the_corpus_census_is_the_one_this_module_executes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The corpus's shape, pinned: 124 blocks over 15 pages, 34 of them executed.
+    """The corpus's shape, pinned: 129 blocks over 16 pages, 34 of them executed.
 
     The census is the claim this module makes about itself — every ``run`` block
     in every PRD executes here, and nothing else is expected to. ``prds/
@@ -280,7 +287,7 @@ def test_the_corpus_census_is_the_one_this_module_executes(
         == EXPECTED_CORPUS_RUN_BLOCKS
     )
     assert report == (
-        "124 python block(s) in 15 page(s): 34 marked run, 90 fragment/skip, 0 unmarked"
+        "129 python block(s) in 16 page(s): 34 marked run, 95 fragment/skip, 0 unmarked"
     )
 
 
