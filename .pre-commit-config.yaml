@@ -1,0 +1,78 @@
+# Two-stage hook setup, run by prek (`uv run --extra dev prek install`). Fast hooks
+# (whitespace, YAML/TOML/JSON syntax, private keys, ruff) run on every commit because they
+# finish in milliseconds; slower checks (type checking, the unit tests) run on push because
+# they cost seconds. A commit hook that blocks for seconds trains people to reach for
+# `--no-verify`, which disables every hook at once - and `nox -s prek` (part of the default
+# gate) re-runs all of them over the whole tree before anything is pushed.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+# Byte-for-byte artefacts: hooks must never rewrite them.
+#   * prds/evidence/ holds the cited probe scripts and their recorded transcripts; the
+#     `E-nnn` citations in PRDs 02-08 and `nox -s prds_evidence` depend on exact bytes.
+#   * llms-full.txt and docs/reference.md are generated (`scripts/build_llms_full.py`,
+#     `scripts/build_reference.py`) and verified byte-for-byte by their own gates.
+#   * the vendored forwardref resolver is kept comparable with its upstream.
+exclude: |
+  (?x)^(
+    prds/evidence/.*|
+    llms-full\.txt|
+    docs/reference\.md|
+    src/lauren_di/_typing/forwardref\.py
+  )$
+
+repos:
+  # Fast, dependency-free hygiene checks. These are the only upstream hook repos kept
+  # here: they ship no project tooling, so they cannot drift from the versions pinned in
+  # pyproject.toml.
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=1000"]
+      - id: detect-private-key
+
+  # Project tools are called through `uv run` rather than through mirrored hook repos: a
+  # mirror pins its own ruff/ty version and would silently disagree with pyproject.toml
+  # and with the nox sessions that CI runs. `--extra dev` selects the dev extra (this
+  # repository uses extras, not a dependency group); `--force-exclude` makes ruff honour
+  # `extend-exclude` for the filenames pre-commit passes explicitly, which is what keeps
+  # the cited evidence probes from being reformatted.
+  - repo: local
+    hooks:
+      # Fast stage: ruff rewrites files in place, well under a second on changed files.
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --extra dev ruff check --fix --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --extra dev ruff format --force-exclude
+        language: system
+        types_or: [python, pyi]
+
+      # Slow stage: these take seconds, not milliseconds, so they are pre-push only.
+      # They are deliberately whole-project (pass_filenames: false) because a type error
+      # or a test failure is rarely confined to the files that happened to change.
+      - id: ty
+        name: ty check
+        entry: uv run --extra dev ty check
+        language: system
+        pass_filenames: false
+        types: [python]
+        stages: [pre-push]
+      - id: unit-tests
+        name: unit tests
+        entry: uv run --extra dev pytest tests/unit -q
+        language: system
+        pass_filenames: false
+        types: [python]
+        stages: [pre-push]
