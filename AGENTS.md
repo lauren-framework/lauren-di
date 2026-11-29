@@ -27,7 +27,7 @@ uv sync --extra dev            # once: installs the package editable plus the pi
 uv run prek install            # once: the fast-commit / slow-push git hooks
 
 # Direct pytest, inside the synced environment (`source .venv/bin/activate`, or prefix `uv run`):
-pytest -q                      # full suite: 1058 tests (1033 on 3.10); +60 parity with ../lauren-framework
+pytest -q                      # full suite: 1059 tests (1034 on 3.10); +60 parity with ../lauren-framework
 pytest tests/unit -q           # one layer
 pytest -k "visibility" -q      # one topic
 

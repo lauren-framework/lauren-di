@@ -335,8 +335,19 @@ def test_ci_matrix_is_exactly_the_supported_interpreters(noxfile: Any) -> None:
     assert ci_matrix() == noxfile.SUPPORTED_PYTHONS
 
 
-def test_primary_python_is_the_newest_supported_interpreter(noxfile: Any) -> None:
-    assert noxfile.SUPPORTED_PYTHONS[-1] == noxfile.PRIMARY_PYTHON
+def test_primary_python_is_the_newest_released_supported_interpreter(noxfile: Any) -> None:
+    assert set(noxfile.PRERELEASE_PYTHONS) <= set(noxfile.SUPPORTED_PYTHONS)
+    released = [v for v in noxfile.SUPPORTED_PYTHONS if v not in noxfile.PRERELEASE_PYTHONS]
+    assert released[-1] == noxfile.PRIMARY_PYTHON
+
+
+def test_every_prerelease_interpreter_is_non_blocking_in_ci(noxfile: Any) -> None:
+    """A pre-release leg may report a result, but must never hold up a merge."""
+    text = (WORKFLOWS_DIR / "tests.yml").read_text()
+    for version in noxfile.PRERELEASE_PYTHONS:
+        assert f"matrix.python == '{version}'" in text, (
+            f"tests.yml does not mark the {version} leg continue-on-error"
+        )
 
 
 def test_every_single_version_ci_job_runs_the_primary_python(noxfile: Any) -> None:
