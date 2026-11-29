@@ -98,7 +98,7 @@ hang, not an exception.
 
 ## Concurrent resolution of one singleton
 
-There is no lock and no in-flight table in the container: `lauren_di/_container.py`
+There is no lock and no in-flight table in the container: `src/lauren_di/_container.py`
 contains no `Lock` at all. The singleton path is read-cache, build, write-cache,
 with no protection between the read and the write.
 

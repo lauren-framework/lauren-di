@@ -24,9 +24,10 @@ import asyncio
 import pathlib
 import re
 
-import lauren_di
 import prd_examples
 import pytest
+
+import lauren_di
 
 pytestmark = pytest.mark.unit
 
@@ -49,9 +50,16 @@ EXPECTED_RUN_BLOCKS = 22
 #: outside the two sections this harness used to name.
 CORPUS_PAGES = prd_examples.PRD_PAGES
 CORPUS = {page.name: prd_examples.collect_page(page) for page in CORPUS_PAGES}
-EXPECTED_CORPUS_PAGES = 14
-EXPECTED_CORPUS_BLOCKS = 118
-EXPECTED_CORPUS_RUN_BLOCKS = 31
+#: The census below is a claim about the *corpus*, so it moves with the corpus:
+#: adding a PRD page (or a block to one) means bumping these four numbers in the
+#: same commit as the page. PRD 16 landed without that bump, and the suite went
+#: red on bookkeeping rather than on behaviour \u2014 which is the failure this pin
+#: exists to make loud, but also the reason the cost of a new page is a second
+#: edit. ``prds/check_consistency.py`` prints the same split as an ``ok`` line,
+#: so the two gates agree on the shape rather than each trusting its own count.
+EXPECTED_CORPUS_PAGES = 16
+EXPECTED_CORPUS_BLOCKS = 131
+EXPECTED_CORPUS_RUN_BLOCKS = 34
 EXPECTED_CORPUS_UNMARKED = 0
 
 #: A miniature section exercising every marker the contract understands.
@@ -257,7 +265,7 @@ def test_run_marked_blocks_execute_in_file_order() -> None:
 def test_the_corpus_census_is_the_one_this_module_executes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The corpus's shape, pinned: 118 blocks over 14 pages, 31 of them executed.
+    """The corpus's shape, pinned: 131 blocks over 16 pages, 34 of them executed.
 
     The census is the claim this module makes about itself — every ``run`` block
     in every PRD executes here, and nothing else is expected to. ``prds/
@@ -280,7 +288,7 @@ def test_the_corpus_census_is_the_one_this_module_executes(
         == EXPECTED_CORPUS_RUN_BLOCKS
     )
     assert report == (
-        "118 python block(s) in 14 page(s): 31 marked run, 87 fragment/skip, 0 unmarked"
+        "131 python block(s) in 16 page(s): 34 marked run, 97 fragment/skip, 0 unmarked"
     )
 
 

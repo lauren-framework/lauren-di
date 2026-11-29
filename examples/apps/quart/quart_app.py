@@ -26,15 +26,6 @@ if __name__ == "__main__":  # a direct run must still find the repo and the shar
             sys.path.insert(0, str(_parent))
 
 from _host import build_container
-from lauren_di import (
-    DIContainer,
-    Inject,
-    ResolutionScope,
-    Scope,
-    injectable,
-    post_construct,
-    pre_destruct,
-)
 from quart import Quart, jsonify, request
 from quart_di import (
     QUART_REQUEST_TOKEN,
@@ -45,6 +36,16 @@ from quart_di import (
     install_teardown_owner,
     shutdown,
     startup,
+)
+
+from lauren_di import (
+    DIContainer,
+    Inject,
+    ResolutionScope,
+    Scope,
+    injectable,
+    post_construct,
+    pre_destruct,
 )
 
 

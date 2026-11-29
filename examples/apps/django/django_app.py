@@ -43,6 +43,7 @@ from django.conf import settings  # noqa: E402
 from django.db import connections  # noqa: E402
 from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse  # noqa: E402
 from django.urls import path  # noqa: E402
+
 from lauren_di import (  # noqa: E402
     DIContainer,
     Inject,

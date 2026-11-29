@@ -19,6 +19,7 @@ import asyncio
 from typing import Any
 
 import pytest
+
 from lauren_di import (
     DIContainer,
     DuplicateBindingError,

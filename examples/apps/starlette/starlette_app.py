@@ -36,7 +36,6 @@ for _path in (_ROOT, _APPS):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
 
-import lauren_di as di  # noqa: E402
 from _host import SCOPE_KEY, build_container  # noqa: E402
 from starlette.applications import Starlette  # noqa: E402
 from starlette.background import BackgroundTask  # noqa: E402
@@ -56,6 +55,8 @@ from starlette_di import (  # noqa: E402
     scope_of,
     wire,
 )
+
+import lauren_di as di  # noqa: E402
 
 
 class Recorder:

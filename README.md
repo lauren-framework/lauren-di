@@ -17,11 +17,8 @@
 <a href="https://github.com/lauren-framework/lauren-di/actions/workflows/codeql.yml?query=branch%3Amain">
     <img src="https://github.com/lauren-framework/lauren-di/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL">
 </a>
-<a href="https://pypi.org/project/lauren-di">
-    <img src="https://img.shields.io/pypi/v/lauren-di?color=%2334D058&label=pypi%20package" alt="Package version">
-</a>
-<a href="https://pypi.org/project/lauren-di">
-    <img src="https://img.shields.io/pypi/pyversions/lauren-di.svg?color=%2334D058" alt="Supported Python versions">
+<a href="https://github.com/lauren-framework/lauren-di/blob/main/pyproject.toml">
+    <img src="https://img.shields.io/badge/python-3.10%20%E2%80%93%203.14-blue.svg" alt="Supported Python versions">
 </a>
 <a href="https://github.com/lauren-framework/lauren-di/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT">
@@ -29,8 +26,14 @@
 <a href="https://github.com/astral-sh/ruff">
     <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff">
 </a>
+<a href="https://github.com/astral-sh/ty">
+    <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ty/main/assets/badge/v0.json" alt="Checked with ty">
+</a>
 <a href="https://mypy.readthedocs.io/en/stable/">
     <img src="https://img.shields.io/badge/types-mypy-blue.svg" alt="Checked with mypy">
+</a>
+<a href="https://github.com/j178/prek">
+    <img src="https://img.shields.io/badge/pre--commit-prek-FAB040.svg?logo=pre-commit&logoColor=white" alt="prek">
 </a>
 </p>
 
@@ -54,21 +57,63 @@ describe a version of the library that no longer exists.
 | [`llms-full.txt`](llms-full.txt) | The corpus &mdash; one section per public symbol, with signature, runnable example and error codes |
 | [`AGENTS.md`](AGENTS.md) | Agent rules, by-task lookup, file ownership, common errors, definition of done |
 | [`CLAUDE.md`](CLAUDE.md) | Conventions, commands, golden rules |
+| [`skills/`](skills/) | The project's own agent skill: [`skills/lauren-di/SKILL.md`](skills/lauren-di/SKILL.md) holds the domain rules a generic guide cannot know |
 
 ---
 
 `lauren-di` is the DI core of the [lauren](https://lauren-py.dev) framework,
-extracted so it can be used on its own. It does **one** thing — dependency
+extracted so it can be used on its own. It does **one** thing &mdash; dependency
 injection. There is no ASGI layer, no routing, no extractors, no scheduler and
-no module-graph compiler.
+no module-graph compiler. It is built on these ideas:
 
-## Install
+* **Explicit.** Nothing is discovered by import side effects. A provider exists
+  because `container.register(...)` or `register_custom(...)` said so.
+* **Validated before it is used.** `compile()` rejects a missing dependency, a
+  cycle, a scope that would outlive its dependency or a hidden provider; `resolve()`
+  only dispatches.
+* **Typed.** `py.typed` ships in the wheel, `resolve` is overloaded so a class
+  token returns an instance of that class, and `mypy --strict` and `ty` both
+  check the package.
+* **Standard library only.** `dependencies = []`; every extra is contributor-only.
+* **Parity with the framework.** Shared behaviour is identical to `lauren/_di`,
+  and every divergence is recorded and justified (see the [design notes](docs/design.md)).
+
+## Features
+
+- **Explicit registration.** `container.register(...)` and friends; nothing is
+  discovered by import side effects.
+- **Typed scopes.** `Scope.TRANSIENT < Scope.REQUEST < Scope.SINGLETON`, with a
+  compile-time rule that a consumer may not outlive the instance it receives.
+- **Scope contexts.** `async with container.scope() as scope:` owns a request
+  cache and tears its instances down on exit.
+- **Lifecycle hooks.** `@post_construct` / `@pre_destruct`, fired in MRO order.
+- **Custom providers.** `use_value`, `use_class`, `use_factory`, `use_existing`,
+  plus `Token` for bindings that are not classes.
+- **Multi-bindings.** `multi=True` registrations resolve as `list[T]`.
+- **Opt-in module visibility.** `owning_module` + `set_visible`; leave it alone
+  and you get a flat registry.
+- **Build-time overrides.** Per-build `OverridePlan`s, isolated by `ContextVar`.
+- **A real error catalogue.** One `DIError` base, stable `code` strings,
+  machine-readable `detail` mappings.
+
+## Requirements
+
+- Python 3.10 or newer (3.10 &ndash; 3.14 are tested).
+- No runtime dependencies.
+
+## Installation
 
 ```bash
 pip install lauren-di
 ```
 
-## Quickstart
+or, with [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv add lauren-di
+```
+
+## Quick start
 
 ```python
 import asyncio
@@ -106,23 +151,63 @@ inside `async with container.scope()`: each scope builds its own instance and
 tears it down on exit. `startup()` fires `@post_construct` hooks; `shutdown()`
 tears everything down in reverse creation order.
 
-## What you get
+## Custom providers
 
-- **Explicit registration.** `container.register(...)` and friends; nothing is
-  discovered by import side effects.
-- **Typed scopes.** `Scope.TRANSIENT < Scope.REQUEST < Scope.SINGLETON`, with a
-  compile-time rule that a consumer may not outlive the instance it receives.
-- **Scope contexts.** `async with container.scope() as scope:` owns a request
-  cache and tears its instances down on exit.
-- **Lifecycle hooks.** `@post_construct` / `@pre_destruct`, fired in MRO order.
-- **Custom providers.** `use_value`, `use_class`, `use_factory`, `use_existing`,
-  plus `Token` for bindings that are not classes.
-- **Multi-bindings.** `multi=True` registrations resolve as `list[T]`.
-- **Opt-in module visibility.** `owning_module` + `set_visible`; leave it alone
-  and you get a flat registry.
-- **Build-time overrides.** Per-build `OverridePlan`s, isolated by `ContextVar`.
-- **A real error catalogue.** One `DIError` base, stable `code` strings,
-  machine-readable `detail` mappings.
+A binding that is not a class you can annotate gets a `Token` and one of four
+recipes &mdash; `use_value`, `use_class`, `use_factory`, `use_existing`:
+
+```python
+import asyncio
+from typing import Annotated
+from lauren_di import DIContainer, Inject, Token, injectable, use_factory, use_value
+
+DB_URL = Token("db_url")
+POOL = Token("pool")
+
+@injectable()
+class Repo:
+    pool: Annotated[dict, Inject(POOL)]
+
+async def main() -> None:
+    container = DIContainer()
+    container.register_custom(use_value(provide=DB_URL, value="postgres://app"))
+    container.register_custom(
+        use_factory(provide=POOL, factory=lambda url: {"url": url}, injects=[DB_URL])
+    )
+    container.register(Repo)
+    container.compile()
+    assert (await container.resolve(Repo)).pool == {"url": "postgres://app"}
+
+asyncio.run(main())
+```
+
+Tokens match by identity, so two `Token("db")` calls are two unrelated keys. See
+[Custom providers](docs/guides/custom-providers.md).
+
+## Testing with overrides
+
+An `OverridePlan` swaps a provider for the duration of one build, without touching
+the application's registrations:
+
+```python
+import asyncio
+from lauren_di import DIContainer, OverridePlan, ProviderOverride, Token, building_with, use_value
+
+CLOCK = Token("clock")
+
+async def main() -> None:
+    plan = OverridePlan({CLOCK: ProviderOverride(CLOCK, "value", value="2024-01-01")})
+    with building_with(plan):              # wraps construction, not resolution
+        container = DIContainer()
+        container.register_custom(use_value(provide=CLOCK, value="now"))
+        container.compile()
+    assert await container.resolve(CLOCK) == "2024-01-01"
+
+asyncio.run(main())
+```
+
+The plan is carried in a `ContextVar`, so concurrent tests building containers
+cannot see each other's overrides. See [Testing and overrides](docs/guides/testing.md).
 
 ## Documentation
 
@@ -157,13 +242,35 @@ Everything ships in this repository, and the same pages are published at
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the boundary test that decides whether a
-feature belongs here, and for the gates a patch must pass.
+feature belongs here, and for the gates a patch must pass. One command proves a
+checkout shippable &mdash; the default gate (lint, typecheck, tests under the coverage
+floor, build_check, prek):
 
 ```bash
-nox -s tests        # 3.10 – 3.14
-nox -s ci           # everything CI runs
-nox -l              # list every session
+uv sync --extra dev       # once: the dev extra pins ruff, mypy, ty and prek exactly
+uv run nox                # the default gate
+uv run nox -s ci          # everything CI runs
+uv run nox -l             # list every session
 ```
+
+| Session | What it does |
+|---|---|
+| `lint` | `ruff check` + `ruff format --check` over code, tests, scripts, examples and the PRD checker; never writes |
+| `format` | `ruff format` + `ruff check --fix`; the one mutating session |
+| `format_check` | `ruff format --check` alone, for hooks |
+| `typecheck` | `ty check` over the package, scripts and tests, then `mypy --strict` over the package |
+| `tests` | the whole suite on 3.10 &ndash; 3.14, with branch coverage and the `fail_under` floor |
+| `tests_unit` | `tests/unit` only, no coverage (alias: `unit`) |
+| `tests_integration` | `tests/integration` only, no coverage (alias: `integration`) |
+| `coverage` | the suite once, with the floor and terminal, XML and HTML reports |
+| `build` | `uv build` into a clean `dist/` |
+| `build_check` | clean, build, `twine check --strict`, and an archive-content check |
+| `prek` | every git hook over the whole tree |
+| `clean` | remove build, coverage and cache artefacts |
+
+The project's own gates (`typing`, `examples`, `parity`, `docs`, `docs_contract`,
+`llms_check`, `prds`, `prds_evidence`, `release_test`) are listed in
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

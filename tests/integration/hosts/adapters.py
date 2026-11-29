@@ -43,6 +43,7 @@ from typing import Any
 
 import probe
 import pytest
+
 from lauren_di import DestructError, ResolutionScope, Token
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -244,7 +245,7 @@ class WsgiDriver(Driver):
         return UnitResult(
             first=result["first"],
             second=result["second"],
-            scope=environ[_host.SCOPE_KEY],
+            scope=environ[_host.SCOPE_KEY],  # ty: ignore[invalid-argument-type]
             body=body,
             host_value=self._host_value,
             errors=tuple(self.reported),
@@ -513,7 +514,7 @@ class HttpDriver(Driver):
 
 
 #: Every adapter the suite parametrises over: app name -> (shape, distribution).
-ADAPTERS: dict[str, tuple[str, str]] = {
+ADAPTERS: dict[str, tuple[str, str]] = {  # ty: ignore[invalid-assignment]
     "starlette": ("asgi", "starlette"),
     "fastapi": ("asgi", "fastapi"),
     "litestar": ("asgi", "litestar"),

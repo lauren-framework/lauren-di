@@ -19,6 +19,7 @@ leave a resource unclosed at shutdown.
 from __future__ import annotations
 
 import pytest
+
 from lauren_di import (
     DecoratorUsageError,
     InjectableMeta,
@@ -96,7 +97,7 @@ class TestInjectableMetadata:
         so the metadata stays hashable and immutable.
         """
 
-        @injectable(provides=["a", "b"], multi=True)
+        @injectable(provides=["a", "b"], multi=True)  # ty: ignore[invalid-argument-type]
         def build() -> None:
             return None
 
@@ -168,7 +169,7 @@ class TestLifecycleHookDecorators:
     def test_post_construct_rejects_a_non_callable(self) -> None:
         """A string or attribute is not a hook."""
         with pytest.raises(LifecycleConfigError) as excinfo:
-            post_construct("open")  # type: ignore[arg-type]
+            post_construct("open")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
         assert "not a method" in str(excinfo.value)
 
@@ -177,6 +178,6 @@ class TestLifecycleHookDecorators:
         failure mode this library can have, so it must be loud.
         """
         with pytest.raises(LifecycleConfigError) as excinfo:
-            pre_destruct(42)  # type: ignore[arg-type]
+            pre_destruct(42)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
         assert "not a method" in str(excinfo.value)

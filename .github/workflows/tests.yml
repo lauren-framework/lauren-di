@@ -1,5 +1,7 @@
 name: tests
 
+# Reusable so release.yml can re-run the exact same gates on a tag instead of trusting
+# whatever state the branch happened to be in.
 on:
   push:
     branches: [main]
@@ -9,6 +11,7 @@ on:
     # Nightly, to catch an interpreter patch release breaking us.
     - cron: "17 4 * * *"
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
   group: tests-${{ github.workflow }}-${{ github.ref }}
@@ -17,103 +20,97 @@ concurrency:
 permissions:
   contents: read
 
+# Every job runs a nox session and nothing else: the command lines live in
+# noxfile.py, so a workflow cannot drift from what a developer types locally.
+# `uv run --extra dev nox` installs the exact tool pins from pyproject.toml; there
+# is no lockfile in this repository, so nothing installs from a frozen lock (see AGENTS.md).
 jobs:
   tests:
     name: tests - py${{ matrix.python }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          python-version: ${{ matrix.python }}
-      - name: Install nox
-        run: python -m pip install "nox>=2024.4.15"
-      - name: Run the suite on this interpreter
-        # `nox -s tests` alone expands to every supported interpreter, so a
-        # matrix job would run all five and report the version it happened to
-        # find first. `--python` narrows the session to the one this job
-        # installed, which is the interpreter the job claims to test.
-        run: nox -s tests --python ${{ matrix.python }} -- -q
-
-  unit:
-    name: unit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
-      - run: nox -s unit
-
-  integration:
-    name: integration
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
-      - run: nox -s integration
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      # `nox -s tests` alone expands to every supported interpreter, so a matrix job
+      # would run all five and report the version it happened to find first.
+      # `--python` narrows the session to the one this job claims to test; uv
+      # downloads it. The session enforces the coverage floor on this interpreter.
+      - name: Run the suite on this interpreter, under the coverage floor
+        run: uv run --extra dev nox -s tests --python ${{ matrix.python }}
 
   examples:
     name: examples
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
       # `nox -s examples` installs each host's pinned requirements from
       # `examples/apps/<host>/requirements.txt`, constrained by the recorded
       # closure in `examples/apps/constraints.txt`, and runs the apps under
-      # `examples/apps/`. Their tests are skip-guarded on the host's
-      # distribution (D-62), so a host that did not install is reported as a
-      # skip with a reason rather than passing silently. The constraint file is
-      # what stops an unpinned transitive (the T14-08 Click) from deciding what
-      # a green example test means. `lauren_di` itself gains no dependency:
+      # `examples/apps/`. Their tests are skip-guarded on the host's distribution
+      # (D-62), so a host that did not install is reported as a skip with a reason
+      # rather than passing silently. `lauren_di` itself gains no dependency:
       # nothing here is referenced from `pyproject.toml`.
       - name: Run the host examples
-        run: nox -s examples
+        run: uv run --extra dev nox -s examples
 
   typing:
     name: typing
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
-      # `nox -s typing` runs `mypy --strict` and `pyright` (through npx) over
-      # the package and the §5.4 fixtures. A checker that cannot run is a
-      # recorded failure in the session, never a silent pass.
-      - run: nox -s typing
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      # `nox -s typing` runs `mypy --strict` and `ty` over the package and the
+      # section 5.4 fixtures, then proves ty still rejects the one misuse the PRD
+      # says both checkers reject. A checker that cannot run fails the session.
+      - name: Check the typing contract
+        run: uv run --extra dev nox -s typing
 
   coverage:
     name: coverage
     runs-on: ubuntu-latest
-    needs: [unit, integration]
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
-      # The threshold is [tool.coverage.report] fail_under in pyproject.toml.
-      # ``nox -s coverage`` always passes --cov/--cov-branch, so the extra
-      # --cov-report here adds an XML report without displacing the gate.
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      # The threshold is [tool.coverage.report] fail_under in pyproject.toml. The
+      # session always writes the terminal, XML and HTML reports.
       - name: Run coverage
-        run: nox -s coverage -- --cov-report=xml
+        run: uv run --extra dev nox -s coverage
       - name: Upload coverage artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: coverage-xml
           path: coverage.xml
@@ -122,9 +119,28 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  build-check:
+    name: build_check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      # Builds into a clean dist/, runs `twine check --strict`, and opens both
+      # archives to assert what they contain (scripts/check_dist.py).
+      - name: Build and validate the distributions
+        run: uv run --extra dev nox -s build_check
+
   parity:
     name: parity
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       # PRD 08 §5.9 / MC-32: the matrix measures this checkout, never a
       # `lauren` resolved from an index. Bump the SHA deliberately, in a commit
@@ -133,15 +149,19 @@ jobs:
       REFERENCE_REPO: https://github.com/lauren-framework/lauren-framework.git
       REFERENCE_SHA: 0009d4398d0be12ce02fc416520802e6c1f05531
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
       # The suite expects the checkout at `<workspace>/../lauren-framework`,
       # which is outside `GITHUB_WORKSPACE` and therefore cannot be an
       # `actions/checkout` path; clone it there instead. `PARITY_REFERENCE_TOKEN`
-      # is only needed while the reference repository is private.
+      # is only needed while the reference repository is private, and a
+      # `pull_request` from a fork never receives it.
       - name: Clone the pinned reference checkout
         env:
           PARITY_REFERENCE_TOKEN: ${{ secrets.PARITY_REFERENCE_TOKEN }}
@@ -155,4 +175,5 @@ jobs:
           git -C "${GITHUB_WORKSPACE}/../lauren-framework" checkout --quiet "${REFERENCE_SHA}"
       # `nox -s parity` errors when the checkout is missing, so a failed clone
       # cannot leave a green run in which the reference half never executed.
-      - run: nox -s parity
+      - name: Run the parity matrix
+        run: uv run --extra dev nox -s parity

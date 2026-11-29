@@ -36,14 +36,15 @@ import types
 import typing
 from typing import Any
 
-import lauren_di
 import pytest
+
+import lauren_di
 
 pytestmark = pytest.mark.unit
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 PRDS = REPO_ROOT / "prds"
-INIT = REPO_ROOT / "lauren_di" / "__init__.py"
+INIT = REPO_ROOT / "src" / "lauren_di" / "__init__.py"
 
 PRD01 = PRDS / "01-product-definition-and-public-api.md"
 PRD05 = PRDS / "05-compile-time-validation-and-errors.md"
@@ -389,7 +390,7 @@ def test_depends_has_exactly_one_subscription_path() -> None:
         "instance, so nothing reaches it (PRD 04 §5.2, goal #42)"
     )
     with pytest.raises(TypeError):
-        alias_type[_Sample]
+        _ = alias_type[_Sample]  # ty: ignore[not-subscriptable]
 
 
 def test_depends_accepts_a_token_no_type_could_name() -> None:

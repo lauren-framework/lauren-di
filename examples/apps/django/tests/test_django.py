@@ -54,6 +54,7 @@ from django.test import (  # noqa: E402
     SimpleTestCase,
     override_settings,
 )
+
 from lauren_di import (  # noqa: E402
     DIContainer,
     DIScopeViolationError,

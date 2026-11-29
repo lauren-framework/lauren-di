@@ -90,7 +90,7 @@ def _counts(note: str) -> tuple[int, int]:
 
 def test_a_citation_of_an_existing_document_and_section_passes(cross_refs: object) -> None:
     """The control: the ordinary case stays green and is counted, not skipped."""
-    failures, note = cross_refs(
+    failures, note = cross_refs(  # ty: ignore[not-callable]
         {
             "01-alpha.md": "See PRD 02 §5.1 for the rule.\n",
             "02-beta.md": "The API is in PRD 01 §5.1.\n",
@@ -102,7 +102,7 @@ def test_a_citation_of_an_existing_document_and_section_passes(cross_refs: objec
 
 def test_a_two_digit_document_that_exists_passes(cross_refs: object) -> None:
     """Resolution, not a blanket ban: a real PRD 10 must be accepted."""
-    failures, note = cross_refs(
+    failures, note = cross_refs(  # ty: ignore[not-callable]
         {"01-alpha.md": "See PRD 10 §5.1.\n", "10-decimal.md": "Nothing to see.\n"}
     )
     assert failures == [], failures
@@ -111,7 +111,7 @@ def test_a_two_digit_document_that_exists_passes(cross_refs: object) -> None:
 
 def test_a_two_digit_document_that_does_not_exist_fails_and_is_counted(cross_refs: object) -> None:
     """The defect this module exists for: PRD 10 is reported, not silently skipped."""
-    failures, note = cross_refs({"01-alpha.md": "See PRD 10 §3 for the rule.\n"})
+    failures, note = cross_refs({"01-alpha.md": "See PRD 10 §3 for the rule.\n"})  # ty: ignore[not-callable]
     assert len(failures) == 1, failures
     assert "names no PRD on disk" in failures[0], failures[0]
     assert "'PRD 10'" in failures[0], failures[0]
@@ -121,7 +121,7 @@ def test_a_two_digit_document_that_does_not_exist_fails_and_is_counted(cross_ref
 
 def test_a_section_less_citation_is_checked_too(cross_refs: object) -> None:
     """G8's exact wording — ``PRD 10's docs contract`` — carried no section at all."""
-    failures, note = cross_refs({"01-alpha.md": "A tested example in PRD 10's docs contract.\n"})
+    failures, note = cross_refs({"01-alpha.md": "A tested example in PRD 10's docs contract.\n"})  # ty: ignore[not-callable]
     assert len(failures) == 1, failures
     assert "names no PRD on disk" in failures[0], failures[0]
     assert _counts(note) == (0, 1), note
@@ -129,14 +129,14 @@ def test_a_section_less_citation_is_checked_too(cross_refs: object) -> None:
 
 def test_a_section_the_document_does_not_have_fails(cross_refs: object) -> None:
     """An existing document with a stale section is still a broken citation."""
-    failures, _ = cross_refs({"01-alpha.md": "See PRD 02 §9.9.\n", "02-beta.md": "Nothing.\n"})
+    failures, _ = cross_refs({"01-alpha.md": "See PRD 02 §9.9.\n", "02-beta.md": "Nothing.\n"})  # ty: ignore[not-callable]
     assert len(failures) == 1, failures
     assert "PRD 02 §9.9 does not exist" in failures[0], failures[0]
 
 
 def test_a_missing_document_is_reported_once_per_file(cross_refs: object) -> None:
     """The section pass must not restate the mention pass's failure."""
-    failures, _ = cross_refs({"01-alpha.md": "PRD 10 §3 and PRD 10 §4 and PRD 10 again.\n"})
+    failures, _ = cross_refs({"01-alpha.md": "PRD 10 §3 and PRD 10 §4 and PRD 10 again.\n"})  # ty: ignore[not-callable]
     assert len(failures) == 1, failures
     assert failures[0].count("PRD 10") == 1, failures[0]
 

@@ -103,7 +103,7 @@ from ._custom import (
     Token,
     # Intra-package split: ``_custom`` owns the marker type, ``_container``
     # reads it. Private by design, shared by construction.
-    _InjectMarker,  # pyright: ignore[reportPrivateUsage]
+    _InjectMarker,
 )
 from ._errors import (
     CircularDependencyError,
@@ -120,6 +120,8 @@ from ._errors import (
     UnresolvableParameterError,
 )
 from ._overrides import OverridePlan, ProviderOverride, active_override_plan
+from ._render import _describe
+from ._scope import ResolutionScope
 from ._typing import resolve_type_hints
 from .types import Grant, Scope
 
@@ -325,7 +327,8 @@ class DIContainer:
     turns the lax request-scope fallback into an error. ``value_tokens`` nominates
     tokens that are supplied from a scope rather than by a provider.
     ``field_predicate`` returns ``False`` for class-body annotations your own layer
-    owns, so they are left alone.
+    owns, so they are left alone. ``max_scope_depth`` caps how deep
+    :meth:`ResolutionScope.scope` may nest (``None``, the default, is unlimited).
 
     Registration: ``register``, ``register_class``, ``register_instance``,
     ``register_value``, ``register_factory``, ``register_alias``,
@@ -344,7 +347,14 @@ class DIContainer:
         strict_request_scope: bool = False,
         value_tokens: Iterable[Any] = (),
         field_predicate: Callable[[str, Any], bool] | None = None,
+        max_scope_depth: int | None = None,
     ) -> None:
+        if max_scope_depth is not None and max_scope_depth < 1:
+            raise LifecycleConfigError(
+                f"max_scope_depth must be at least 1, not {max_scope_depth!r}",
+                detail={"max_depth": max_scope_depth, "reason": "invalid_max_depth"},
+            )
+        self._max_scope_depth = max_scope_depth
         self._providers: dict[type, Provider] = {}
         # Token -> list of providers (for protocols / multi-bindings)
         self._token_bindings: dict[type, list[Provider]] = {}
@@ -899,7 +909,7 @@ class DIContainer:
         # Runtime guard: the annotation says ``type``, but ``register_class`` is
         # reachable from untyped code and the error below names the offender far
         # better than the ``AttributeError`` that would otherwise escape.
-        if not isinstance(cls, type):  # pyright: ignore[reportUnnecessaryIsInstance]
+        if not isinstance(cls, type):
             raise UnresolvableParameterError(
                 f"register_class expected a class; got {cls!r}",
             )
@@ -1392,7 +1402,12 @@ class DIContainer:
         self._singletons_initialized.clear()
         return tuple(errors)
 
-    def scope(self, *, values: Mapping[Any, Any] | None = None) -> ResolutionScope:
+    def scope(
+        self,
+        *,
+        values: Mapping[Any, Any] | None = None,
+        max_depth: int | None = None,
+    ) -> ResolutionScope:
         """Open an explicit resolution scope owning its own request cache.
 
         The returned :class:`ResolutionScope` is itself an async context manager
@@ -1402,12 +1417,22 @@ class DIContainer:
             async with container.scope() as scope:  ...
             scope = container.scope()
 
+        ``max_depth`` overrides ``DIContainer(max_scope_depth=...)`` for this
+        subtree and may only narrow it. Nesting is unlimited when both are
+        ``None`` (PRD 15 §5.6).
+
         The class, not the ``AsyncContextManager[ResolutionScope]`` protocol, is
         the declared return type because the protocol would hide ``.values``,
         ``.errors`` and ``await scope.close()`` from the caller while telling
         them less than the truth about what comes back.
         """
-        return ResolutionScope(self, values=values)
+        limit = self._max_scope_depth if max_depth is None else max_depth
+        if max_depth is not None and max_depth < 1:
+            raise LifecycleConfigError(
+                f"max_depth must be at least 1, not {max_depth!r}",
+                detail={"max_depth": max_depth, "reason": "invalid_max_depth"},
+            )
+        return ResolutionScope(self, values=values, max_depth=limit)
 
     def _alias_terminal(self, provider: Provider) -> Provider | None:
         """The provider a consumer edge through ``provider`` actually acquires.
@@ -2060,7 +2085,11 @@ class DIContainer:
             # implementation is a real Python class. Pick the right
             # one to pass to the constructor.
             target = provider.factory if provider.provider_kind == "class" else provider.cls
-            instance = await _construct_class(target, kwargs, field_values)  # type: ignore[arg-type]
+            instance = await _construct_class(
+                target,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+                kwargs,
+                field_values,
+            )
         else:
             # Function provider: call the factory; the return value IS
             # the dependency. ``await`` if it returns a coroutine.
@@ -2071,9 +2100,9 @@ class DIContainer:
                 # contract (lambdas, lambdas with renamed params, and
                 # named functions all work identically).
                 positional = [kwargs[n] for n in provider.positional_arg_names]
-                result = factory(*positional)  # type: ignore[misc]
+                result = factory(*positional)  # type: ignore[misc]  # ty: ignore[not-callable]
             else:
-                result = factory(**kwargs)  # type: ignore[misc]
+                result = factory(**kwargs)  # type: ignore[misc]  # ty: ignore[not-callable]
             if provider.is_generator_provider:
                 # Generator provider: advance to the yield point (setup),
                 # wrap so teardown runs when the scope ends via aclose().
@@ -2244,7 +2273,7 @@ def _named_hook(cls: type, name: str) -> Callable[..., Any] | None:
 
 async def _invoke_hook(instance: Any, hook: Callable[..., Any]) -> None:
     """Invoke a lifecycle hook bound to ``instance``, awaiting it if needed."""
-    bound = getattr(instance, hook.__name__)
+    bound = getattr(instance, hook.__name__)  # ty: ignore[missing-attribute]
     result = bound()
     if inspect.isawaitable(result):
         await result
@@ -2300,7 +2329,7 @@ def _safe_type_hints(fn: Callable[..., Any], *, include_extras: bool = True) -> 
 
     # ``sys._getframe`` is private CPython API and the only way to read the
     # caller's locals; this package supports CPython only (PRD 01 §5.1).
-    frame = sys._getframe(1)  # pyright: ignore[reportPrivateUsage]
+    frame = sys._getframe(1)
     merged_locals: dict[str, Any] = {}
     while frame is not None:
         for k, v in frame.f_locals.items():
@@ -2350,7 +2379,7 @@ def _safe_class_hints(cls: type, *, include_extras: bool = False) -> dict[str, A
 
     # ``sys._getframe`` is private CPython API and the only way to read the
     # caller's locals; this package supports CPython only (PRD 01 §5.1).
-    frame = _sys._getframe(1)  # pyright: ignore[reportPrivateUsage]
+    frame = _sys._getframe(1)
     merged_locals: dict[str, Any] = {}
     while frame is not None:
         for k, v in frame.f_locals.items():
@@ -2371,14 +2400,6 @@ def _safe_class_hints(cls: type, *, include_extras: bool = False) -> dict[str, A
         )
     except Exception:
         return hints or dict(getattr(cls, "__annotations__", {}) or {})
-
-
-def _describe(target: Any) -> str:
-    """Pretty-name a class or function for error messages."""
-    name = getattr(target, "__name__", None)
-    if name is not None:
-        return str(name)
-    return str(target)
 
 
 def _module_name(module: type | None) -> str:
@@ -2554,7 +2575,7 @@ def _resolve_class_signature_hints(cls: type, sig: inspect.Signature) -> inspect
     localns: dict[str, Any] = {}
     # ``sys._getframe`` is private CPython API and the only way to read the
     # caller's locals; this package supports CPython only (PRD 01 §5.1).
-    frame = _sys._getframe(1)  # pyright: ignore[reportPrivateUsage]
+    frame = _sys._getframe(1)
     while frame is not None:
         for k, v in frame.f_locals.items():
             localns.setdefault(k, v)
@@ -2874,7 +2895,7 @@ def _structural_protocol_providers(
     for p in providers.values():
         # ``Provider.cls`` is annotated ``type`` for compatibility but holds
         # string and ``Token`` keys at runtime (see the class docstring).
-        if not isinstance(p.cls, type):  # pyright: ignore[reportUnnecessaryIsInstance]
+        if not isinstance(p.cls, type):
             continue
         if id(p) in seen:
             # One row can be reachable under several tokens (``provides=[T]``
@@ -2975,12 +2996,11 @@ def _callable_default_map(provider: Provider) -> dict[str, bool]:
     if provider.provider_kind in ("value", "factory", "existing"):
         return {}
     target: Any
-    if provider.is_function_provider:
-        target = provider.factory
-    elif provider.provider_kind == "class":
-        # use_class: the bound class lives on ``factory``; ``cls`` is
-        # the token (which may be a string). Use the bound class for
-        # signature introspection.
+    if provider.is_function_provider or provider.provider_kind == "class":
+        # A function provider introspects its factory; ``use_class`` keeps the
+        # bound class on ``factory`` too, while ``cls`` is the token (which may
+        # be a string), so the bound class is what signature introspection
+        # needs. Either way a missing ``factory`` means there is nothing to read.
         target = provider.factory
         if target is None:
             return {}
@@ -3097,12 +3117,6 @@ def _filter_kwargs_for_signature(
     }
     return {k: v for k, v in kwargs.items() if k in accepted}
 
-
-# ``_scope`` imports ``_describe`` from this module, so importing it at the top
-# would be a cycle. Deferring it to the end of the module body is what keeps
-# ``DIContainer.scope``'s ``-> ResolutionScope`` annotation resolvable at runtime
-# (``typing.get_type_hints``) and not only under type checking.
-from ._scope import ResolutionScope  # noqa: E402  (deferred: see above)
 
 __all__ = [
     "INJECTABLE_META",

@@ -16,7 +16,7 @@ process — never see each other's overrides.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Generator, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
@@ -88,7 +88,7 @@ class ProviderOverride:
             )
         # Payload check: ``injects`` is a tuple by annotation, but an override
         # built by hand can carry a list or a scalar.
-        if not isinstance(self.injects, tuple):  # pyright: ignore[reportUnnecessaryIsInstance]
+        if not isinstance(self.injects, tuple):
             raise OverrideError(
                 f"cannot override {self.kind} {self.token!r}: bad_payload",
                 detail={"token": str(self.token), "kind": self.kind, "reason": "bad_payload"},
@@ -133,7 +133,7 @@ def active_override_plan() -> OverridePlan | None:
 
 
 @contextlib.contextmanager
-def building_with(plan: OverridePlan) -> Iterator[None]:
+def building_with(plan: OverridePlan) -> Generator[None, None, None]:
     """Activate ``plan`` for the container build that happens inside the block."""
     reset_token = _ACTIVE_PLAN.set(plan)
     try:

@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [project]
 name = "lauren-di"
@@ -58,9 +58,16 @@ dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
     "coverage[toml]>=7.6",
-    "mypy>=1.10",
-    "ruff>=0.9",
-    "nox>=2024.4.15",
+    # The tools that decide pass or fail are pinned *exactly*. This repository
+    # commits no `uv.lock` (an owner decision, recorded in AGENTS.md), so an exact
+    # pin here is what stops a new release of a linter or a checker turning a
+    # green branch red without a code change. Bump them deliberately, together
+    # with whatever the new version reports.
+    "mypy==1.20.2",
+    "ruff==0.15.22",
+    "ty==0.0.113",
+    "prek==0.5.12",
+    "nox>=2025.2.9",
     # ``tests/packaging/`` builds the wheel, using the project's own builder.
     "build>=1.2",
     # ``examples/apps/_pins.py`` reads ``Requires-Dist`` and evaluates its markers
@@ -79,14 +86,33 @@ docs = [
     "pymdown-extensions>=10.7",
 ]
 
-[tool.setuptools]
-include-package-data = true
+# src layout (Hatchling): the importable package lives at `src/lauren_di`, so an
+# interpreter that imports `lauren_di` from a checkout root gets an ImportError
+# instead of the working tree — the failure mode `nox -s release_test` exists to
+# catch cannot happen here, because only an *installed* wheel or an editable
+# install puts the package on `sys.path`.
+[tool.hatch.build.targets.wheel]
+packages = ["src/lauren_di"]
 
-[tool.setuptools.packages.find]
-include = ["lauren_di*"]
+# The sdist is declared, not inferred from the VCS file listing: a source
+# archive carries the package, the licence, and the human-readable top-level
+# documents, and nothing else. `prds/`, `examples/`, `docs/` and `tests/` are
+# repository material (they need the rest of the checkout to mean anything) and
+# a local `.cache/` or `uv.lock` must never leak into a release artefact.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/lauren_di",
+    "/LICENSE",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/pyproject.toml",
+]
 
-[tool.setuptools.package-data]
-lauren_di = ["py.typed"]
+# `py.typed` needs no separate declaration: PEP 561's marker ships because it is
+# a file *inside* the package directory, not because a data-file table names it.
+# Hatchling's sdist target includes the whole VCS-tracked tree, so there is no
+# `MANIFEST.in` to keep in sync with this file either — the two duplications
+# setuptools needed (`package-data` and `MANIFEST.in`) are both gone.
 
 # ---------------------------------------------------------------------------
 # Tests
@@ -95,6 +121,9 @@ lauren_di = ["py.typed"]
 minversion = "8.0"
 testpaths = ["tests"]
 addopts = "-ra --strict-markers --strict-config"
+xfail_strict = true
+# A warning is a defect: it fails the run at the commit that introduces it.
+filterwarnings = ["error"]
 markers = [
     "unit: one component in isolation, no event-loop plumbing beyond a single call",
     "integration: several components wired together, including lifecycle and overrides",
@@ -107,12 +136,12 @@ markers = [
 [tool.coverage.run]
 source = ["lauren_di"]
 branch = true
-# ``lauren_di/_typing/forwardref.py`` is a vendored descendant of the
+# ``src/lauren_di/_typing/forwardref.py`` is a vendored descendant of the
 # standalone ``forwardref_evaluator`` reference implementation: it is
 # deliberately defensive (every branch is a fallback for a resolution
 # strategy the container never selects) and it is not part of the documented
 # public surface, so measuring it distorts the figure the gate is about.
-omit = ["lauren_di/_typing/*"]
+omit = ["src/lauren_di/_typing/*"]
 
 [tool.coverage.report]
 show_missing = true
@@ -148,11 +177,11 @@ exclude_lines = [
 # ---------------------------------------------------------------------------
 [tool.ruff]
 line-length = 100
-target-version = "py310"
-src = ["lauren_di", "tests", "scripts", "examples", "prds"]
+# `target-version` is deliberately absent: ruff derives it from `requires-python`.
+src = ["src", "tests", "scripts", "examples", "prds"]
 extend-exclude = [
     # Vendored reference implementation — kept byte-comparable with upstream.
-    "lauren_di/_typing/forwardref.py",
+    "src/lauren_di/_typing/forwardref.py",
     # ``prds/evidence/`` holds the throwaway probe scripts behind the ``E-nnn``
     # citations in PRDs 02-08, plus their recorded transcripts. They are *cited
     # evidence*, not scratch: reformatting one would invalidate the id it emits,
@@ -186,7 +215,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["B011"]
 # ``tests/typing/`` holds type-checker fixtures, not runnable test code:
-# ``reveal_type`` is a mypy / pyright builtin with no runtime existence, so
+# ``reveal_type`` is a mypy / ty builtin with no runtime existence, so
 # F821 is expected there. The directory is checked by a type checker (see
 # PRD 01 §5.6) and is never executed or collected by pytest.
 "tests/typing/**" = ["F821"]
@@ -200,42 +229,68 @@ docstring-code-format = false
 # ---------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.10"
-files = ["lauren_di"]
+files = ["src/lauren_di"]
 # PRD 01 §5.6: the package is checked in `--strict` mode, and `nox -s typing`
-# additionally runs pyright in its own strict mode over the public surface.
+# additionally runs ty over the package and the section 5.4 fixtures.
 # `warn_unused_ignores` is part of `strict` and is deliberately left on: an
 # ignore that no longer suppresses anything is a stale comment, and this gate is
-# what keeps the remaining ones honest. `mypy==1.20.2` is pinned in `noxfile.py`
-# so the checked build is the build CI uses.
+# what keeps the remaining ones honest. `mypy==1.20.2` is pinned exactly in the
+# `dev` extra so the checked build is the build CI uses.
 strict = true
 ignore_missing_imports = true
 show_error_codes = true
 pretty = true
 
-# `lauren_di/_typing/forwardref.py` is a vendored descendant of the standalone
+# `src/lauren_di/_typing/forwardref.py` is a vendored descendant of the standalone
 # `forwardref_evaluator` reference implementation, kept line-comparable with its
 # upstream so the two can be diffed. Its `# type: ignore` comments were written
 # for the mypy release that shipped it; three of them no longer suppress
 # anything under 1.20.2, and deleting them would be the one kind of edit that
 # makes the vendored copy diverge silently. The relaxation is scoped to that
 # module and to that single rule: everything else in `strict` still applies, and
-# the file is excluded from ruff, coverage and pyright for the same reason.
+# the file is excluded from ruff, coverage and ty for the same reason.
 [[tool.mypy.overrides]]
 module = ["lauren_di._typing.forwardref"]
 warn_unused_ignores = false
 
-# PRD 01 §5.6: "the typing test suite runs `mypy --strict` and `pyright` over
-# the §5.4 examples and the public stubs". mypy's `files` above is the package;
-# pyright is given the package plus the §5.4 fixtures, because those fixtures are
-# where the *consumer* side of the contract is asserted.
-#
-# `typeCheckingMode = "strict"` turns on pyright's full rule set, including the
-# `reportUnknown*` family: a value that decays to `Unknown` is exactly the
-# regression the `resolve` overloads exist to prevent.
-[tool.pyright]
-include = ["lauren_di", "tests/typing"]
-# Same rationale as the mypy override above: vendored, not part of the
-# documented surface, and already excluded from ruff and coverage.
-exclude = ["lauren_di/_typing/forwardref.py"]
-typeCheckingMode = "strict"
-pythonVersion = "3.10"
+# ---------------------------------------------------------------------------
+# ty (the project's second checker, beside mypy)
+# ---------------------------------------------------------------------------
+# `nox -s typecheck` runs `ty check` over the package, the scripts and the whole
+# test suite, and mypy --strict over the package; `nox -s typing` additionally
+# runs both over the PRD 01 section 5.4 fixtures and proves ty still rejects the
+# one misuse the PRD says both checkers reject. ty replaces pyright, so there is
+# no Node toolchain in the gate any more. The Python version is derived from
+# `requires-python`, deliberately not restated here.
+[tool.ty.src]
+include = ["src", "scripts", "tests"]
+exclude = [
+    # The workspace-local uv cache holds thousands of third-party files.
+    ".cache",
+    # Vendored reference implementation, kept line-comparable with upstream and
+    # excluded from ruff, mypy's unused-ignore rule and coverage for the same
+    # reason. Its `Annotated` call with a tuple argument is a runtime construction
+    # that ty cannot express as a type form.
+    "src/lauren_di/_typing/forwardref.py",
+    # The section 5.4 consumer fixtures are `reveal_type` probes, not test code:
+    # `nox -s typing` checks them as an explicit target, and the negative fixture
+    # must stay outside every root (see `TY_NEGATIVE` in noxfile.py).
+    "tests/typing",
+    "tests/typing_negative",
+]
+
+# These two trees import code that is not installed in the gate's environment: the
+# parity matrix needs the sibling `lauren-framework` checkout (that is why it has
+# its own session), and the host adapters import a framework per host.
+[[tool.ty.overrides]]
+include = ["tests/parity/**", "tests/integration/hosts/**"]
+[tool.ty.overrides.rules]
+import-not-found = "ignore"
+
+# The section 5.4 fixtures call `reveal_type`, a builtin to mypy and to ty's reveal
+# machinery but not importable at runtime (they are never executed). ty reports that
+# as a warning, and a warning exits non-zero by default.
+[[tool.ty.overrides]]
+include = ["tests/typing/**"]
+[tool.ty.overrides.rules]
+undefined-reveal = "ignore"

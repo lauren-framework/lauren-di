@@ -9,6 +9,8 @@ import re
 from typing import Annotated
 
 import pytest
+
+from helpers import run
 from lauren_di import (
     Depends,
     DIContainer,
@@ -18,8 +20,6 @@ from lauren_di import (
     Token,
     injectable,
 )
-
-from helpers import run
 
 pytestmark = pytest.mark.unit
 
@@ -47,7 +47,7 @@ def make_repo_factory() -> Repo:
 # `tests/docs/test_depends_spelling.py` honours, which exempts that line and nothing else.
 @injectable()
 class SpelledFunctionField:
-    repo: Depends[make_repo_factory]  # field-gate fixture
+    repo: Depends[make_repo_factory]  # field-gate fixture  # ty: ignore[invalid-type-form]
 
 
 @injectable()
@@ -57,7 +57,7 @@ class AnnotatedFunctionField:
 
 @injectable()
 class SpelledTypeField:
-    repo: Depends[Repo]  # field-gate fixture
+    repo: Depends[Repo]  # field-gate fixture  # ty: ignore[invalid-type-form]
 
 
 def test_constructor_injection() -> None:
@@ -347,8 +347,8 @@ def test_function_provider_returns_its_value() -> None:
     container = DIContainer()
     container.register(make_repo)
 
-    assert isinstance(run(container.resolve(make_repo)), Repo)
-    assert run(container.resolve(make_repo)) is run(container.resolve(make_repo))
+    assert isinstance(run(container.resolve(make_repo)), Repo)  # ty: ignore[no-matching-overload]
+    assert run(container.resolve(make_repo)) is run(container.resolve(make_repo))  # ty: ignore[no-matching-overload]
 
 
 def test_generator_provider_yields_then_tears_down() -> None:
@@ -365,7 +365,7 @@ def test_generator_provider_yields_then_tears_down() -> None:
 
     run(container.startup())
     assert events == ["setup"]
-    assert run(container.resolve(resource)) == "value"
+    assert run(container.resolve(resource)) == "value"  # ty: ignore[no-matching-overload]
 
     errors = run(container.shutdown())
     assert errors == ()

@@ -92,7 +92,7 @@ def test_p3_a_declared_value_token_is_supplied_out_of_band(backend: Backend) -> 
 
     @backend.injectable()
     class Needs:
-        def __init__(self, supplied: token) -> None:
+        def __init__(self, supplied: token) -> None:  # ty: ignore[invalid-type-form]
             self.supplied = supplied
 
     container = backend.container(value_tokens=(token,))
@@ -124,7 +124,7 @@ def test_p4_a_missing_provider_names_the_token(backend: Backend) -> None:
         container.compile()
         run(backend.resolve(container, NeedsMissing))
 
-    detail = caught.value.detail
+    detail = caught.value.detail  # ty: ignore[missing-attribute]
     assert "token" in detail, f"detail must name the missing token, got {sorted(detail)}"
     assert "Missing" in str(detail["token"]), (
         f"detail['token'] names {detail['token']!r}, not the missing dependency"
@@ -186,7 +186,7 @@ def test_p6_an_http_marker_is_not_a_di_declaration(backend: Backend) -> None:
         container.compile()
         instance = run(backend.resolve(container, Uses))
     except backend.error("MissingProviderError") as exc:
-        observed = f"raises:MissingProviderError:{exc.detail['token']}"
+        observed = f"raises:MissingProviderError:{exc.detail['token']}"  # ty: ignore[missing-attribute]
         assert observed == recorded, (
             f"{backend.name} raised for an HTTP-marked field with {observed!r}, "
             f"but the register records {recorded!r}"
@@ -227,7 +227,7 @@ def test_p7_a_scope_narrowing_violation_is_rejected(backend: Backend) -> None:
     with pytest.raises(backend.error("DIScopeViolationError")) as caught:
         container.compile()
 
-    detail = caught.value.detail
+    detail = caught.value.detail  # ty: ignore[missing-attribute]
     assert {"dependent_scope", "dependency_scope"} <= set(detail), (
         f"detail must report both scopes, got {sorted(detail)}"
     )
@@ -424,7 +424,7 @@ def test_p13_a_function_token_in_a_class_body_field(backend: Backend) -> None:
 
     @backend.injectable()
     class Uses:
-        clock: backend.depends(make_clock)
+        clock: backend.depends(make_clock)  # ty: ignore[invalid-type-form]
 
     container = backend.container()
     container.register(Clock)
@@ -491,10 +491,10 @@ def test_p14_an_alias_edge_is_judged_by_the_terminal_scope(backend: Backend) -> 
             f"{backend.name} rejected a narrowing edge through an alias, but the register "
             f"records {recorded!r}; the divergence in backends.py is stale"
         )
-        assert {"dependent_scope", "dependency_scope"} <= set(exc.detail), (
-            f"detail must report both scopes, got {sorted(exc.detail)}"
+        assert {"dependent_scope", "dependency_scope"} <= set(exc.detail), (  # ty: ignore[missing-attribute]
+            f"detail must report both scopes, got {sorted(exc.detail)}"  # ty: ignore[missing-attribute]
         )
-        assert exc.detail["dependency_scope"] == "request", (
+        assert exc.detail["dependency_scope"] == "request", (  # ty: ignore[missing-attribute]
             "the edge must be judged by the terminal target's scope, not the alias row's"
         )
         return

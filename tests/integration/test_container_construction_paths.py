@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+
 from lauren_di import (
     CircularDependencyError,
     DIContainer,
@@ -135,7 +136,7 @@ class TestFunctionProviderParameters:
     def test_function_parameters_are_resolved(self) -> None:
         """The provider is called with resolved dependencies."""
 
-        @injectable(provides=["service"])
+        @injectable(provides=["service"])  # ty: ignore[invalid-argument-type]
         def build(base: str) -> str:
             return base + "!"
 
@@ -150,7 +151,7 @@ class TestFunctionProviderParameters:
         """A transient function provider re-runs on every resolve."""
         calls: list[int] = []
 
-        @injectable(provides=["fresh"], scope=Scope.TRANSIENT)
+        @injectable(provides=["fresh"], scope=Scope.TRANSIENT)  # ty: ignore[invalid-argument-type]
         def build() -> int:
             calls.append(1)
             return len(calls)

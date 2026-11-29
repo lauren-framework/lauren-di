@@ -197,6 +197,28 @@ What the scope owns:
 never written back to the container, so two scopes opened on the same
 container can carry different values.
 
+## What the unit of work is, per host
+
+A web host answers this for you: the container is the app object, the framework
+hands the adapter a per-request hook, and the request is the unit of work. A CLI
+host has neither the hook nor the request, so **the process is the container
+lifetime and the command body is the unit of work** `[H-20, H-21]`. Three
+consequences follow. Build the container inside the entry point, after the parser
+has bound its arguments and never at import time (`A-1`) — an import-time
+container is shared by every command in the process and outlives the loop its
+singletons were built on. Call `await container.startup()` before the body and
+`await container.shutdown()` in a `finally` after it (`A-2`), because the body
+raises, the parser exits and the user hits Ctrl-C, and none of those may skip
+teardown. And open exactly one scope around the body: a `REQUEST` provider
+resolved with no scope open is built, cached nowhere and never finalised —
+`shutdown()` still returns `()` and its `pre_destruct` never runs `[H-20]` —
+while the same token inside `async with container.scope()` is one instance for
+the whole invocation, torn down when the scope closes, before the process exits
+`[H-21]`. Reusing one container across two invocations is safe only when every
+provider is loop-free (`A-12`): a singleton built while the first invocation's
+loop was running keeps a reference to that loop, and the second invocation gets a
+new one. [cli](cli.md) has the five recipes.
+
 ## Strict vs lax request-scope mode
 
 The container does not refuse a `REQUEST` resolution just because no scope is
@@ -260,14 +282,16 @@ open a scope", never "the graph is wrong".
 
 ## Nested scopes
 
-Scopes nest, and a nested scope is a sibling of its parent, not a child: it
-shares the container's singletons, but it starts with an empty request cache.
+A scope opens a child with `scoped.scope()`, and a child can open its own
+child, to any depth. The difference from calling `container.scope()` again is
+what the child *sees*:
 
-| Thing | Inherited by a nested scope? |
+| Thing | Inherited by a child scope? |
 | --- | --- |
 | `SINGLETON` instances | yes — they live on the container |
-| `REQUEST` instances of the parent scope | no — each scope has its own cache |
-| parent's `values` | no — pass them again if the inner scope needs them |
+| `REQUEST` instances of the ancestors | yes, read through — the instance the parent created is reused, not rebuilt |
+| `REQUEST` instances the child creates | no — cached at the child and torn down when the child closes |
+| parent's `values` | yes — copied into the child, which may override them |
 
 <!-- docs-contract: run -->
 ```python
@@ -291,12 +315,15 @@ async def main() -> None:
     container.register(Session)
     container.register(Settings)
 
-    async with container.scope() as outer:
+    async with container.scope(values={"tenant": "acme"}) as outer:
         outer_session = await outer.resolve(Session)
         settings = await outer.resolve(Settings)
 
-        async with container.scope() as inner:
-            assert await inner.resolve(Session) is not outer_session
+        async with outer.scope(values={"job": "nightly"}) as inner:
+            assert inner.depth == 2
+            assert inner.parent is outer
+            assert inner.values == {"tenant": "acme", "job": "nightly"}
+            assert await inner.resolve(Session) is outer_session  # read through
             assert await inner.resolve(Settings) is settings
 
         assert inner.closed is True
@@ -307,8 +334,55 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-Closing the inner scope finalises only what the inner scope created; the outer
-scope stays open and keeps its own instances.
+Closing a scope finalises the instances it created, newest first, and closes any
+child scopes nobody closed first — so an instance is never handed out after the
+scope that owns it tore it down. Each level keeps its own `errors` tuple.
+
+`container.scope()` inside an open scope is still a **root**: a second chain
+with an empty cache and no inherited values. Reach for it when the nested work
+must not share request state at all.
+
+### Capping the depth
+
+Nesting is unlimited by default. When a graph or a host wants a bound, state it
+once on the container — or narrow it for one subtree:
+
+<!-- docs-contract: run -->
+```python
+import asyncio
+
+from lauren_di import DIContainer, LifecycleViolationError, Scope, injectable
+
+
+@injectable(scope=Scope.REQUEST)
+class Session:
+    pass
+
+
+async def main() -> None:
+    container = DIContainer(max_scope_depth=2)
+    container.register(Session)
+
+    root = container.scope()
+    child = root.scope()
+
+    try:
+        child.scope()
+    except LifecycleViolationError as exc:
+        assert exc.detail["reason"] == "depth_exceeded"
+        assert exc.detail["depth"] == 3
+        assert exc.detail["max_depth"] == 2
+
+    await root.close()
+
+
+asyncio.run(main())
+```
+
+`max_depth=` on `container.scope()` or `scoped.scope()` narrows the limit for
+that subtree; it cannot widen it, and `max_depth=0` is a
+`LifecycleConfigError`. The limit is checked *before* anything is constructed,
+so an over-deep call costs nothing.
 
 ## Aliases are transparent to scope validation
 
@@ -467,3 +541,5 @@ thread-safety or de-duplication guarantee.
   under parallel resolution.
 - [troubleshooting](../troubleshooting.md) — diagnosing leaked or
   never-torn-down instances.
+- [cli](cli.md) — the CLI recipes whose one container per process these
+  lifetimes produce.

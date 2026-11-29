@@ -7,7 +7,7 @@ The file is load-bearing in two directions, and both failures are silent:
   and the first ``git add .`` commits a wheel and a rendered site.
 * **A pattern that is too broad.** ``build*`` swallows
   ``scripts/build_reference.py``, ``*.txt`` swallows ``llms.txt`` and
-  ``docs-requirements.txt``, ``docs/`` swallows the site source. Nothing fails
+  ``llms-full.txt``, ``docs/`` swallows the site source. Nothing fails
   until a fresh clone cannot build or ``nox -s docs_contract`` cannot find a page.
 
 So this module checks the real file against two lists and a small gitignore
@@ -66,7 +66,7 @@ ARTEFACTS: tuple[str, ...] = (
     "coverage.xml",
     "htmlcov/index.html",
     "lauren_di.egg-info/PKG-INFO",
-    "lauren_di/__pycache__/__init__.cpython-314.pyc",
+    "src/lauren_di/__pycache__/__init__.cpython-314.pyc",
     "tests/unit/__pycache__/test_scopes.cpython-314-pytest-8.0.0.pyc",
     "scripts/__pycache__/build_reference.cpython-313.pyc",
     ".agenthicc/session.json",
@@ -74,6 +74,9 @@ ARTEFACTS: tuple[str, ...] = (
     "tests/.cassette/001c32cb-ec13-4771-a20c-162c3df871a1/approvals.jsonl",
     "tests/.cassette/001c32cb-ec13-4771-a20c-162c3df871a1/meta.json",
     ".venv/bin/python",
+    # No lockfile is committed on this project (recorded in AGENTS.md); `uv run` writes one
+    # locally, so the ignore rule is what keeps it out of a commit.
+    "uv.lock",
     ".DS_Store",
 )
 
@@ -88,7 +91,7 @@ TRACKED: tuple[str, ...] = (
     "GOALS.md",
     "LICENSE",
     "README.md",
-    "docs-requirements.txt",
+    ".pre-commit-config.yaml",
     "llms-full.txt",
     "llms.txt",
     "mkdocs.yml",
@@ -107,9 +110,9 @@ TRACKED: tuple[str, ...] = (
     "docs/migration.md",
     "docs/reference.md",
     "docs/visibility.md",
-    "lauren_di/__init__.py",
-    "lauren_di/_container.py",
-    "lauren_di/py.typed",
+    "src/lauren_di/__init__.py",
+    "src/lauren_di/_container.py",
+    "src/lauren_di/py.typed",
     "prds/01-product-definition-and-public-api.md",
     "prds/README.md",
     "prds/evidence/16-docs-layout.md",
@@ -117,6 +120,7 @@ TRACKED: tuple[str, ...] = (
     "scripts/build_reference.py",
     "scripts/check_docs_contract.py",
     "scripts/check_llms_full.py",
+    "scripts/check_rendered_docs.py",
     "tests/conftest.py",
     "tests/packaging/test_wheel.py",
     "tests/typing/reveal_resolve.py",
@@ -129,7 +133,7 @@ TRACKED: tuple[str, ...] = (
 #: ``run_all.py`` fails when a cited id is emitted by no probe (PRD 06 §6), so
 #: ignoring or deleting this directory would break the citation chain that the
 #: PRDs rest on. ``ruff check .`` reporting errors here is a *lint-scope* fact —
-#: the ``lint`` session targets ``lauren_di tests scripts noxfile.py`` — not a
+#: the ``lint`` session targets ``src tests scripts examples prds noxfile.py`` — not a
 #: reason to drop the files.
 EVIDENCE_BASE: tuple[str, ...] = (
     "prds/evidence/run_all.py",

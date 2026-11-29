@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+from typing import cast
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 APPS = ROOT / "examples" / "apps"
@@ -292,7 +293,7 @@ def main() -> None:
             client=spec["client"],
         )
         (directory / "README.md").write_text(readme, encoding="utf-8")
-        deps = [str(dep) for dep in spec["deps"]]  # type: ignore[union-attr]
+        deps = [str(dep) for dep in cast("list[str]", spec["deps"])]
         body = REQUIREMENTS_HEADER.format(name=name, prd=spec["prd"])
         body += "\n".join(deps) + "\n" if deps else "# (standard library only)\n"
         (directory / "requirements.txt").write_text(body, encoding="utf-8")

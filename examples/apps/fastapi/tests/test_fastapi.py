@@ -13,9 +13,10 @@ import asyncio
 import multiprocessing
 from typing import Any
 
-import lauren_di as di
 import pytest
 from _testing import load, require
+
+import lauren_di as di
 
 require("fastapi")
 

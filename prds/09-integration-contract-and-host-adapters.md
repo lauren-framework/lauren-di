@@ -982,5 +982,3 @@ framework.
 | G8 (overrides usable in a host test) | T09-11 |
 | G9 ("compatible" is a suite; absent is SKIP) | T09-01 … T09-12 under D-62 |
 | G10 (nothing here teaches the library a framework) | T09-12, T09-18 |
-
-

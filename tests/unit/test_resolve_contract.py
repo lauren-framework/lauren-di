@@ -38,12 +38,12 @@ import sys
 import textwrap
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Annotated, Any, get_type_hints
+from typing import Annotated, Any, Literal, get_args, get_type_hints
 
 import pytest
-from lauren_di import DIContainer, Inject, ResolutionScope, Token, injectable
 
 from helpers import run
+from lauren_di import DIContainer, Inject, ResolutionScope, Token, injectable
 
 pytestmark = pytest.mark.unit
 
@@ -245,12 +245,15 @@ def test_scope_signature_matches_prd_5_3_3() -> None:
     """
     params = _signature(DIContainer.scope)
 
-    assert list(params) == ["self", "values"]
+    assert list(params) == ["self", "values", "max_depth"]
     assert params["values"].kind is inspect.Parameter.KEYWORD_ONLY
     assert params["values"].default is None
+    assert params["max_depth"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert params["max_depth"].default is None
 
     hints = get_type_hints(DIContainer.scope)
     assert hints["values"] == Mapping[Any, Any] | None
+    assert hints["max_depth"] == int | None
     assert hints["return"] is ResolutionScope
 
 
@@ -263,7 +266,10 @@ def test_scope_annotation_matches_the_prd_row_in_the_same_words() -> None:
     """
     row = _prd_5_3_3_row("scope")
 
-    assert row == "scope(*, values: Mapping[Any, Any] | None = None) -> ResolutionScope"
+    assert row == (
+        "scope(*, values: Mapping[Any, Any] | None = None, "
+        "max_depth: int | None = None) -> ResolutionScope"
+    )
     assert _source_return_annotation("scope") == "ResolutionScope"
 
 
@@ -272,9 +278,18 @@ def test_resolution_scope_implements_the_protocol_the_prd_named() -> None:
 
     This is what makes the narrower annotation safe: ``async with`` needs
     ``__aenter__`` returning the scope and ``__aexit__`` returning ``bool | None``.
+
+    ``__aexit__`` is annotated ``Literal[False]``, a subtype of ``bool``, because it
+    never swallows an exception: with a plain ``bool`` a type checker must assume the
+    ``async with`` body can be skipped, and reports a function that ends in a
+    ``return`` inside it as one that can fall off the end (ty's
+    ``invalid-implicit-return``). The narrower type still satisfies the protocol.
     """
     assert get_type_hints(ResolutionScope.__aenter__)["return"] is ResolutionScope
-    assert get_type_hints(ResolutionScope.__aexit__)["return"] is bool
+    aexit_return = get_type_hints(ResolutionScope.__aexit__)["return"]
+    assert aexit_return == Literal[False]
+    # Every member of the literal is a `bool`, so the protocol's `bool | None` holds.
+    assert all(isinstance(member, bool) for member in get_args(aexit_return))
 
 
 def test_scope_result_supports_both_documented_spellings() -> None:
@@ -317,7 +332,7 @@ def test_values_accepts_token_and_non_type_keys() -> None:
 
     assert run(container.resolve(CFG, values=values)) is token_value
     assert run(container.resolve("dsn", values=values)) == "sqlite:///app.db"
-    assert run(container.resolve(opaque_key, values=values)) is opaque_value
+    assert run(container.resolve(opaque_key, values=values)) is opaque_value  # ty: ignore[no-matching-overload]
 
 
 def test_values_accepts_a_read_only_mapping() -> None:

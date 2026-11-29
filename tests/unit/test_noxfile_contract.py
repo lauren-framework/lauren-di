@@ -9,12 +9,14 @@ measuring nothing.
 
 The same shape hid three more bugs, all covered here:
 
-* ``unit``/``integration`` selected a test *path*, so ``nox -s unit -- -q``
-  ran the whole suite, integration tests included;
+* ``tests_unit``/``tests_integration`` (and their ``unit``/``integration``
+  aliases) selected a test *path*, so ``nox -s tests_unit -- -q`` ran the whole
+  suite, integration tests included;
 * ``docs`` dropped ``--strict``, so a doc warning stopped being an error;
 * ``release_test`` proved the wheel by importing from the repository root,
-  where ``./lauren_di`` shadows site-packages, so the check passed even for an
-  empty wheel.
+  where a ``./lauren_di`` checkout directory shadowed site-packages, so the check
+  passed even for an empty wheel (the src layout removes that directory, and the
+  proof still runs from a scratch directory).
 
 These tests drive the real session functions with a recording stand-in for
 ``nox.Session``, which keeps them fast and keeps ``nox`` out of the import
@@ -41,19 +43,26 @@ pytestmark = pytest.mark.unit
 class FakeSession:
     """Just enough of ``nox.Session`` to record what a session would run."""
 
+    #: Declared, deliberately not assigned: ``prds_evidence`` reads ``session.python``
+    #: with a default, and the one test that cares assigns it.
+    python: str
+
     def __init__(self, *posargs: str) -> None:
         self.posargs = list(posargs)
         self.commands: list[list[str]] = []
         self.chdirs: list[pathlib.Path] = []
         self.logs: list[str] = []
         self.installs: list[list[str]] = []
+        #: What ``run(..., silent=True)`` returns, for the sessions that read output.
+        self.output: str | None = None
 
     def install(self, *args: Any, **kwargs: Any) -> None:
         """Record the request: a session that forgets a dependency must be visible."""
         self.installs.append([str(arg) for arg in args])
 
-    def run(self, *args: Any, **kwargs: Any) -> None:
+    def run(self, *args: Any, **kwargs: Any) -> str | None:
         self.commands.append([str(arg) for arg in args])
+        return self.output if kwargs.get("silent") else None
 
     def log(self, message: str = "") -> None:
         self.logs.append(message)
@@ -78,18 +87,41 @@ def no_install(monkeypatch: pytest.MonkeyPatch, noxfile: Any) -> None:
     monkeypatch.setattr(noxfile, "_install_package", lambda *args, **kwargs: None)
 
 
-BASE_COVERAGE = [
-    "pytest",
-    "--cov=lauren_di",
-    "--cov-branch",
-    "--cov-report=term-missing",
-    "-q",
-    # Parity needs an external checkout, so it is excluded from the measurement:
-    # the gate has to give the same answer in CI as on a developer's machine.
-    "--ignore=tests/parity",
-]
+def _fail_under() -> str:
+    """The floor as ``pyproject.toml`` states it: the one number every gate shares."""
+    config = (NOXFILE.parent / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(r"^fail_under\s*=\s*(\d+(?:\.\d+)?)", config, re.MULTILINE)
+    assert match is not None, "pyproject.toml has no [tool.coverage.report] fail_under"
+    return match.group(1)
 
 
+def base_coverage(*reports: str) -> list[str]:
+    """The unconditional prefix of a measured run, up to where ``posargs`` start."""
+    return [
+        "pytest",
+        "--cov=lauren_di",
+        "--cov-branch",
+        # The floor is enforced by pytest-cov as well as by `coverage report`, so a
+        # bare `pytest --cov` and the session refuse the same number.
+        f"--cov-fail-under={_fail_under()}",
+        "--cov-report=term-missing",
+        *reports,
+        "-q",
+        # Parity needs an external checkout, so it is excluded from the measurement:
+        # the gate has to give the same answer in CI as on a developer's machine.
+        "--ignore=tests/parity",
+    ]
+
+
+#: The two sessions that measure: ``coverage`` writes every report, ``tests`` the
+#: XML one CI uploads. Both enforce the same floor, and neither can lose ``--cov``.
+MEASURING_SESSIONS = {
+    "coverage": ("--cov-report=xml", "--cov-report=html"),
+    "tests": ("--cov-report=xml",),
+}
+
+
+@pytest.mark.parametrize("session_name", sorted(MEASURING_SESSIONS))
 @pytest.mark.parametrize(
     "posargs",
     [
@@ -99,17 +131,20 @@ BASE_COVERAGE = [
         ("-k", "scope"),
     ],
 )
-def test_coverage_always_measures(noxfile: Any, no_install: None, posargs: tuple[str, ...]) -> None:
+def test_measuring_sessions_always_measure(
+    noxfile: Any, no_install: None, session_name: str, posargs: tuple[str, ...]
+) -> None:
     session = FakeSession(*posargs)
 
-    noxfile.coverage(session)
+    getattr(noxfile, session_name)(session)
 
     command = only(session, "pytest")
+    expected = base_coverage(*MEASURING_SESSIONS[session_name])
     # The measuring flags are unconditional and come first ...
-    assert command[: len(BASE_COVERAGE)] == BASE_COVERAGE
+    assert command[: len(expected)] == expected
     # ... and user arguments are appended, so an explicit override still wins
-    # (`--cov-fail-under=99` must be able to defeat the pyproject gate).
-    assert command[len(BASE_COVERAGE) :] == list(posargs)
+    # over pytest-cov's copy of the floor (`coverage report` still enforces it).
+    assert command[len(expected) :] == list(posargs)
 
 
 def test_coverage_xml_is_requestable_without_losing_coverage(
@@ -124,7 +159,23 @@ def test_coverage_xml_is_requestable_without_losing_coverage(
     assert "--cov-report=xml" in command
 
 
-def test_coverage_enforces_the_threshold_itself(noxfile: Any, no_install: None) -> None:
+def test_coverage_writes_every_report_ci_and_a_developer_read(
+    noxfile: Any, no_install: None
+) -> None:
+    """Terminal, XML and HTML, unconditionally: ``nox -s coverage`` is the report session."""
+    session = FakeSession()
+
+    noxfile.coverage(session)
+
+    command = only(session, "pytest")
+    for flag in ("--cov-report=term-missing", "--cov-report=xml", "--cov-report=html"):
+        assert flag in command, f"`nox -s coverage` lost {flag}"
+
+
+@pytest.mark.parametrize("session_name", sorted(MEASURING_SESSIONS))
+def test_coverage_enforces_the_threshold_itself(
+    noxfile: Any, no_install: None, session_name: str
+) -> None:
     """The floor is checked by ``coverage report``, not trusted from pytest-cov.
 
     With pytest 9 and pytest-cov 7.1.0 the plugin prints
@@ -133,10 +184,11 @@ def test_coverage_enforces_the_threshold_itself(noxfile: Any, no_install: None) 
     """
     session = FakeSession()
 
-    noxfile.coverage(session)
+    getattr(noxfile, session_name)(session)
 
     command = only(session, "coverage")
     assert command[:3] == ["coverage", "report", "--format=total"]
+    assert f"--fail-under={_fail_under()}" in command
 
 
 def test_coverage_threshold_is_derived_from_pyproject(noxfile: Any) -> None:
@@ -165,26 +217,33 @@ def test_coverage_threshold_refuses_to_default(
         noxfile._coverage_threshold_flags()
 
 
-@pytest.mark.parametrize("session_name", ["unit", "integration"])
+@pytest.mark.parametrize(
+    ("session_name", "subset"),
+    [
+        ("tests_unit", "unit"),
+        ("tests_integration", "integration"),
+        # The pre-standard spellings stay as aliases and must select the same tree.
+        ("unit", "unit"),
+        ("integration", "integration"),
+    ],
+)
 def test_subset_sessions_keep_their_selector(
-    noxfile: Any, no_install: None, session_name: str
+    noxfile: Any, no_install: None, session_name: str, subset: str
 ) -> None:
     session = FakeSession("-q")
 
     getattr(noxfile, session_name)(session)
 
     command = only(session, "pytest")
-    expected_path = str(noxfile.TESTS_DIR / session_name)
+    expected_path = str(noxfile.TESTS_DIR / subset)
     assert expected_path in command, f"{session_name} lost its test path"
     assert command[-1] == "-q"
+    assert not any(arg.startswith("--cov") for arg in command), (
+        f"{session_name} is the no-coverage inner loop but measured coverage"
+    )
 
 
-def test_docs_is_always_strict(
-    noxfile: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
-) -> None:
-    requirements = tmp_path / "docs-requirements.txt"
-    requirements.write_text("mkdocs\n", encoding="utf-8")
-    monkeypatch.setattr(noxfile, "DOCS_REQUIREMENTS", requirements)
+def test_docs_is_always_strict(noxfile: Any, no_install: None) -> None:
     session = FakeSession("--verbose")
 
     noxfile.docs(session)
@@ -194,6 +253,24 @@ def test_docs_is_always_strict(
     assert command[-1] == "--verbose"
 
 
+def test_docs_installs_the_docs_extra_not_a_second_requirements_file(
+    noxfile: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One home for the MkDocs toolchain: the ``docs`` extra in ``pyproject.toml``."""
+    requested: list[tuple[str, ...]] = []
+    monkeypatch.setattr(
+        noxfile, "_install_package", lambda session, *extras: requested.append(extras)
+    )
+
+    noxfile.docs(FakeSession())
+
+    assert requested == [("docs",)]
+    assert not (NOXFILE.parent / "docs-requirements.txt").exists(), (
+        "docs-requirements.txt is back beside the `docs` extra: two lists of the same "
+        "tools will disagree"
+    )
+
+
 def test_release_test_proves_the_wheel_outside_the_checkout(
     noxfile: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
@@ -201,14 +278,13 @@ def test_release_test_proves_the_wheel_outside_the_checkout(
     dist.mkdir()
     (dist / "lauren_di-0.1.0-py3-none-any.whl").write_bytes(b"")
     monkeypatch.setattr(noxfile, "DIST_DIR", dist)
-    monkeypatch.setattr(noxfile, "build", lambda session: None)
     monkeypatch.setattr(noxfile, "build_check", lambda session: None)
     session = FakeSession()
 
     noxfile.release_test(session)
 
     assert session.chdirs, "the wheel proof must leave the repository root"
-    assert session.chdirs[0] != noxfile.ROOT, "importing from the root finds ./lauren_di"
+    assert session.chdirs[0] != noxfile.ROOT, "importing from the root must not find the checkout"
     assert session.chdirs[-1] == noxfile.ROOT, "the session must restore its working directory"
 
     proof = only(session, "python")[-1]
@@ -293,13 +369,21 @@ def test_the_python_floor_is_the_oldest_supported_interpreter(noxfile: Any) -> N
 # Session <-> CI parity: a gate CI does not run is not a gate
 # ---------------------------------------------------------------------------
 #: Sessions that are deliberately outside ``nox -s ci``, each with the reason.
-#: The aggregator cannot run itself, ``clean`` verifies nothing, and
-#: ``release_test`` belongs to ``release.yml``, which publishes and therefore
-#: never runs on a pull request.
+#: The aggregator cannot run itself, ``clean`` verifies nothing, mutating sessions
+#: (``format``) are not gates, and the subset and alias sessions repeat work the
+#: ``tests`` and ``build_check`` gates already do. ``release_test`` belongs to
+#: ``release.yml``, which publishes and therefore never runs on a pull request.
 OUTSIDE_THE_AGGREGATOR = {
     "ci": "the aggregator cannot run itself",
     "clean": "local hygiene: it removes artefacts and asserts nothing",
     "release_test": "release.yml only: it builds and can upload, so it is not a PR gate",
+    "format": "mutating: it rewrites the tree, so it fixes and never gates",
+    "format_check": "hook-only: `lint` already runs the identical `ruff format --check`",
+    "build": "`build_check` builds from a clean dist/ and then validates it",
+    "tests_unit": "inner-loop subset: the `tests` gate runs the whole suite under the floor",
+    "tests_integration": "inner-loop subset: the `tests` gate runs the whole suite under the floor",
+    "unit": "alias of tests_unit (the pre-standard name)",
+    "integration": "alias of tests_integration (the pre-standard name)",
 }
 
 _SESSION_DEFINITION = re.compile(
@@ -308,7 +392,7 @@ _SESSION_DEFINITION = re.compile(
 _SESSION_NAME = re.compile(r"""name\s*=\s*["'](?P<name>[^"']+)["']""")
 _RUN_STEP = re.compile(r"^\s*-?\s*run:\s*(?P<command>.*)$")
 _NOX_SESSION = re.compile(r"\bnox\s+-s\s+(?P<names>[^\s`]+)")
-_BYPASSES_A_SESSION = re.compile(r"^(pytest|mypy|pyright|ruff|mkdocs|twine|coverage)\b")
+_BYPASSES_A_SESSION = re.compile(r"^(pytest|mypy|ty|ruff|mkdocs|twine|coverage|prek)\b")
 _JOB = re.compile(r"^  (?P<name>[A-Za-z0-9_-]+):\s*$")
 _COMMIT = re.compile(r"^[0-9a-f]{40}$")
 
@@ -434,9 +518,19 @@ def test_workflow_only_sessions_are_the_declared_exceptions(noxfile: Any) -> Non
     )
 
 
+#: Jobs whose whole purpose is release *logic* rather than a check a developer could
+#: run: asserting that the pushed tag equals ``project.version`` needs the workflow's
+#: own ``GITHUB_REF``, which no local session has.
+JOBS_WITHOUT_A_SESSION = {
+    "release.yml:verify": "compares the pushed tag with project.version; it reads GITHUB_REF",
+}
+
+
 def test_every_ci_job_runs_a_session() -> None:
     """A CI job with no session fails: the job's work must go through nox."""
     for job, body in ci_jobs().items():
+        if job in JOBS_WITHOUT_A_SESSION:
+            continue
         commands = [
             match.group("command").strip()
             for line in body.splitlines()
@@ -698,7 +792,7 @@ def test_both_reference_jobs_pin_the_same_commit() -> None:
 def ruff_config() -> str:
     """The body of the ``[tool.ruff]`` table in ``pyproject.toml``.
 
-    Scoped rather than read whole: ``[tool.pyright]`` legitimately declares its
+    Scoped rather than read whole: ``[tool.ty.src]`` legitimately declares its
     own ``exclude``, and a bare ``^exclude`` search over the file would find it.
     """
     lines = PYPROJECT.read_text(encoding="utf-8").splitlines()
@@ -729,8 +823,8 @@ def _ruff(*args: str) -> subprocess.CompletedProcess[str]:
     the one the gate runs, not whatever happens to be on ``PATH``. The assertions
     are about *which files* ruff resolves and whether it rejects the probes —
     never a violation count — so a release that adds a rule cannot redden this
-    test, and the pinned version in ``noxfile.py`` stays the one place a version
-    is stated.
+    test, and the exact pin in the ``dev`` extra of ``pyproject.toml`` stays the
+    one place a version is stated.
     """
     return subprocess.run(
         [sys.executable, "-m", "ruff", *args],
@@ -877,19 +971,40 @@ def test_the_excluded_directory_is_exactly_the_cited_evidence() -> None:
 def test_lint_and_format_check_the_same_corpus(noxfile: Any) -> None:
     """One tuple, two sessions: they cannot drift into covering different trees."""
     targets = list(noxfile.RUFF_TARGETS)
-    lint_session = FakeSession()
-    noxfile.lint(lint_session)
-    format_session = FakeSession()
-    noxfile.format(format_session)
+    for name in ("lint", "format", "format_check"):
+        session = FakeSession()
+        getattr(noxfile, name)(session)
 
-    assert only(lint_session, "ruff")[-len(targets) :] == targets
-    format_commands = [cmd for cmd in format_session.commands if cmd[:2] == ["ruff", "format"]]
-    assert len(format_commands) == 1, f"expected one `ruff format`, got {format_commands}"
-    assert format_commands[0][-len(targets) :] == targets
+        ruff_commands = [cmd for cmd in session.commands if cmd[0] == "ruff"]
+        assert ruff_commands, f"`{name}` ran no ruff command"
+        for command in ruff_commands:
+            assert command[-len(targets) :] == targets, (
+                f"`{name}` ran `{' '.join(command)}`, which does not end with the shared targets"
+            )
+            assert "--force-exclude" in command, (
+                f"`{name}` ran `{' '.join(command)}` without --force-exclude, so the evidence "
+                "exclusion would not apply to the explicitly named targets"
+            )
+
+
+def test_lint_never_writes_and_format_always_does(noxfile: Any) -> None:
+    """``lint`` and ``format_check`` are read-only; ``format`` is the only mutating pair."""
+    for name in ("lint", "format_check"):
+        session = FakeSession()
+        getattr(noxfile, name)(session)
+        for command in session.commands:
+            assert "--fix" not in command, f"`{name}` must never fix: {command}"
+            if command[:2] == ["ruff", "format"]:
+                assert "--check" in command, f"`{name}` would rewrite files: {command}"
+
+    session = FakeSession()
+    noxfile.format(session)
+    assert any(cmd[:2] == ["ruff", "format"] and "--check" not in cmd for cmd in session.commands)
+    assert any("--fix" in cmd for cmd in session.commands)
 
 
 # ---------------------------------------------------------------------------
-# PRD 01 §5.6 — the pyright half of the `resolve` rejection
+# PRD 01 §5.6 — the second checker's half of the `resolve` rejection
 # ---------------------------------------------------------------------------
 
 
@@ -919,10 +1034,10 @@ def _string_list(table: str, key: str) -> list[str]:
     return [str(item) for item in value]
 
 
-def test_the_typing_session_proves_pyright_rejects_the_documented_misuse(
+def test_the_typing_session_proves_ty_rejects_the_documented_misuse(
     noxfile: Any, no_install: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """§5.6's pyright half must be a *step*, not a recorded outcome.
+    """§5.6's second-checker half must be a *step*, not a recorded outcome.
 
     The rejection used to live only in
     ``prds/evidence/29-resolve-overload-asymmetry.md``, and prose in evidence
@@ -931,22 +1046,45 @@ def test_the_typing_session_proves_pyright_rejects_the_documented_misuse(
     then the file that must fail.
     """
     ran: list[str] = []
-    monkeypatch.setattr(noxfile, "_run_pyright", lambda session: ran.append("green"))
-    monkeypatch.setattr(noxfile, "_run_pyright_negative", lambda session: ran.append("negative"))
+    monkeypatch.setattr(noxfile, "_run_ty_negative", lambda session: ran.append("negative"))
+    session = FakeSession()
 
-    noxfile.typing(FakeSession())
+    noxfile.typing(session)
 
-    assert ran == ["green", "negative"], (
-        "`nox -s typing` must run pyright twice — over the green corpus and over the "
-        f"file it is supposed to reject — in that order; it ran {ran}"
+    programs = [command[0] for command in session.commands]
+    assert programs == ["mypy", "ty"], (
+        "`nox -s typing` must run mypy --strict and then ty over the green corpus; "
+        f"it ran {programs}"
     )
+    assert ran == ["negative"], (
+        f"`nox -s typing` must finish by proving ty rejects the misuse fixture; it ran {ran}"
+    )
+    ty_command = only(session, "ty")
+    assert str(noxfile.TESTS_DIR / "typing") in ty_command, "the §5.4 fixtures are not checked"
+
+
+def test_typecheck_runs_ty_and_mypy_over_what_the_config_names(
+    noxfile: Any, no_install: None
+) -> None:
+    """The default gate's checker pair: ty with the caller's arguments, mypy bare.
+
+    mypy takes no arguments here because ``[tool.mypy] files`` is its whole
+    configuration: a second copy of the path list on a command line is one that
+    can disagree with the first.
+    """
+    session = FakeSession("--output-format=concise")
+
+    noxfile.typecheck(session)
+
+    assert only(session, "ty") == ["ty", "check", "--output-format=concise"]
+    assert only(session, "mypy") == ["mypy"]
 
 
 def test_the_negative_fixture_still_holds_the_line_the_prd_forbids(noxfile: Any) -> None:
     """The fixture cannot be defanged into passing: it must carry the misuse."""
-    assert noxfile.PYRIGHT_NEGATIVE.is_file(), f"{noxfile.PYRIGHT_NEGATIVE} is missing"
+    assert noxfile.TY_NEGATIVE.is_file(), f"{noxfile.TY_NEGATIVE} is missing"
 
-    source = noxfile.PYRIGHT_NEGATIVE.read_text(encoding="utf-8")
+    source = noxfile.TY_NEGATIVE.read_text(encoding="utf-8")
 
     assert "number: int = await container.resolve(Config)" in source, (
         "the negative fixture no longer contains the assignment §5.6 says both "
@@ -954,91 +1092,247 @@ def test_the_negative_fixture_still_holds_the_line_the_prd_forbids(noxfile: Any)
     )
 
 
-def test_the_negative_fixture_sits_outside_every_checked_root(noxfile: Any) -> None:
-    """Outside the roots, not merely in an ``exclude`` list — that shape cannot work.
+def test_the_negative_fixture_is_not_part_of_the_green_run(noxfile: Any) -> None:
+    """The green run must not contain the line it is supposed to reject.
 
-    Measured: with the directory in ``[tool.pyright] exclude``, an
-    explicitly-named run of the file reports ``0 errors`` and exits 0, so
-    "exclude it and then analyse it" would make the negative step fail forever.
-    The roots are read from ``pyproject.toml`` rather than assumed, so adding
-    ``tests/`` to either checker would fail here instead of turning the green run
-    red on a line it is supposed to reject.
+    Every root a checker is given is read from ``pyproject.toml`` rather than
+    assumed. mypy's ``files`` must not cover the fixture at all. ty's ``include``
+    may cover its parent (``tests``), but then ``[tool.ty.src] exclude`` has to
+    name the fixture's directory: ty, unlike the pyright this replaced, still
+    analyses an explicitly named file that sits under an excluded directory
+    (measured: ``ty check tests/typing_negative`` reports the error), so
+    "excluded from the sweep, analysed on request" is a shape that works.
     """
     config = PYPROJECT.read_text(encoding="utf-8")
-    roots = _string_list(_table(config, "[tool.pyright]"), "include") + _string_list(
-        _table(config, "[tool.mypy]"), "files"
-    )
-    assert roots, "neither checker declares an include/files root"
+    target = noxfile.TY_NEGATIVE.resolve()
 
-    target = noxfile.PYRIGHT_NEGATIVE.resolve()
-    covered = [root for root in roots if target.is_relative_to((NOXFILE.parent / root).resolve())]
+    def covers(root: str) -> bool:
+        return target.is_relative_to((NOXFILE.parent / root).resolve())
 
-    assert not covered, (
-        f"{covered} covers {noxfile.PYRIGHT_NEGATIVE}, so the green typing run would "
-        "fail on the very line it is meant to reject; move the fixture outside every "
-        "checked root"
+    mypy_roots = _string_list(_table(config, "[tool.mypy]"), "files")
+    assert mypy_roots, "mypy declares no `files` root"
+    assert not [root for root in mypy_roots if covers(root)], (
+        f"mypy's roots {mypy_roots} cover {noxfile.TY_NEGATIVE}: the green mypy run would "
+        "fail on the very line it is meant to reject"
     )
 
+    ty_table = _table(config, "[tool.ty.src]")
+    include = _string_list(ty_table, "include")
+    exclude = _string_list(ty_table, "exclude")
+    assert include, "ty declares no `include` root"
+    covered = [root for root in include if covers(root)]
+    shielded = [entry for entry in exclude if covers(entry)]
+    assert not covered or shielded, (
+        f"ty's include {covered} covers {noxfile.TY_NEGATIVE} and no `exclude` entry "
+        "shields it, so the green `ty check` would fail on the line it must reject"
+    )
 
-def test_the_negative_step_refuses_to_pass_without_pyright(
-    noxfile: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A missing toolchain fails the session, exactly as the green run does."""
-    monkeypatch.setattr(noxfile.shutil, "which", lambda name: None)
 
-    with pytest.raises(AssertionError, match="npx"):
-        noxfile._run_pyright_negative(FakeSession())
-
-
-@pytest.mark.parametrize(
-    ("returncode", "output", "message"),
-    [
-        # pyright accepted the misuse: the §5.6 claim is false.
-        (0, "0 errors, 0 warnings, 0 informations", "accepted"),
-        # Non-zero for the wrong reason — a syntax error is not the rejection.
-        (1, "error: Expected expression (reportSyntaxError)", "reportAssignmentType"),
-    ],
-)
-def test_the_negative_step_only_passes_on_the_rejection_it_expects(
-    noxfile: Any,
-    monkeypatch: pytest.MonkeyPatch,
-    returncode: int,
-    output: str,
-    message: str,
-) -> None:
+def test_the_negative_step_only_passes_on_the_rejection_it_expects(noxfile: Any) -> None:
     """Both ways the step could go green without proving anything."""
-    monkeypatch.setattr(noxfile.shutil, "which", lambda name: "/usr/bin/npx")
-    monkeypatch.setattr(
-        noxfile.subprocess,
-        "run",
-        lambda *args, **kwargs: subprocess.CompletedProcess(
-            args=[], returncode=returncode, stdout=output, stderr=""
-        ),
-    )
+    accepted = FakeSession()
+    accepted.output = "All checks passed!"
+    with pytest.raises(AssertionError, match="accepted"):
+        noxfile._run_ty_negative(accepted)
 
-    with pytest.raises(AssertionError, match=message):
-        noxfile._run_pyright_negative(FakeSession())
+    # Non-zero for the wrong reason: a syntax error is not the rejection.
+    wrong_reason = FakeSession()
+    wrong_reason.output = "error[invalid-syntax]: Expected an expression"
+    with pytest.raises(AssertionError, match="invalid-assignment"):
+        noxfile._run_ty_negative(wrong_reason)
 
 
-def test_the_negative_step_accepts_the_rejection_it_expects(
-    noxfile: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_negative_step_accepts_the_rejection_it_expects(noxfile: Any) -> None:
     """And the shape it *is* meant to pass on, so the step is not a permanent red."""
-    monkeypatch.setattr(noxfile.shutil, "which", lambda name: "/usr/bin/npx")
-    rejection = (
-        'error: Type "Config" is not assignable to declared type "int" (reportAssignmentType)'
-    )
-    monkeypatch.setattr(
-        noxfile.subprocess,
-        "run",
-        lambda *args, **kwargs: subprocess.CompletedProcess(
-            args=[], returncode=1, stdout=rejection, stderr=""
-        ),
-    )
     session = FakeSession()
+    session.output = (
+        "error[invalid-assignment]: Object of type `Config` is not assignable to `int`\n"
+        "Found 1 diagnostic"
+    )
 
-    noxfile._run_pyright_negative(session)
+    noxfile._run_ty_negative(session)
 
-    assert any("reportAssignmentType" in line for line in session.logs), (
+    assert any("invalid-assignment" in line for line in session.logs), (
         f"the rejection was not logged, so a failing run could not be diagnosed: {session.logs}"
+    )
+    command = only(session, "ty")
+    assert command[:2] == ["ty", "check"]
+    assert command[-1] == str(noxfile.TY_NEGATIVE)
+
+
+# ---------------------------------------------------------------------------
+# The default gate and the session vocabulary
+# ---------------------------------------------------------------------------
+STANDARD_SESSIONS = {
+    "lint",
+    "format",
+    "format_check",
+    "typecheck",
+    "tests",
+    "tests_unit",
+    "tests_integration",
+    "coverage",
+    "build",
+    "build_check",
+    "prek",
+    "clean",
+}
+
+
+def test_the_twelve_standard_sessions_exist() -> None:
+    """The vocabulary a hook, a workflow or a README can rely on, spelled exactly."""
+    missing = STANDARD_SESSIONS - defined_sessions()
+    assert not missing, f"noxfile.py does not define the standard sessions {sorted(missing)}"
+
+
+def test_the_old_session_names_stay_as_aliases() -> None:
+    assert {"unit", "integration"} <= defined_sessions()
+
+
+def test_the_default_gate_is_lint_typecheck_tests_build_check_prek(noxfile: Any) -> None:
+    """``uv run nox`` proves the project shippable: coverage floor and packaging included."""
+    assert list(noxfile.nox.options.sessions) == [
+        "lint",
+        "typecheck",
+        "tests",
+        "build_check",
+        "prek",
+    ]
+
+
+def test_sessions_use_the_uv_backend(noxfile: Any) -> None:
+    assert noxfile.nox.options.default_venv_backend == "uv"
+
+
+def test_no_session_sidesteps_its_own_environment(noxfile: Any) -> None:
+    """``external=True`` is for ``uv`` and ``nox`` themselves, never a Python tool.
+
+    A Python tool run with ``external=True`` resolves against the project ``.venv``
+    instead of the session's interpreter and silently defeats the multi-version run.
+    """
+    source = NOXFILE.read_text(encoding="utf-8")
+    for match in re.finditer(r"external=True", source):
+        context = source[max(0, match.start() - 400) : match.start()]
+        assert re.search(r'"uv"|nox_bin', context), (
+            "external=True is used on something that is neither `uv` nor `nox`: " + context[-200:]
+        )
+
+
+def test_the_pins_live_in_pyproject_and_not_in_the_noxfile(noxfile: Any) -> None:
+    """Tool versions are stated once, as exact pins in the ``dev`` extra."""
+    source = NOXFILE.read_text(encoding="utf-8")
+    assert not re.search(r"(RUFF|MYPY|PYRIGHT|TY)_VERSION", source), (
+        "a tool version is restated in noxfile.py: it has to come from pyproject.toml's dev extra"
+    )
+    config = PYPROJECT.read_text(encoding="utf-8")
+    block = re.search(r"^dev = \[(?P<body>.*?)^\]", config, re.MULTILINE | re.DOTALL)
+    assert block is not None, "pyproject.toml declares no `dev` extra"
+    dev = re.findall(r'^\s*"([^"]+)"', block.group("body"), re.MULTILINE)
+    for tool in ("ruff", "mypy", "ty", "prek"):
+        assert any(re.fullmatch(rf"{tool}==[\w.]+", entry) for entry in dev), (
+            f"{tool} is not pinned exactly in the dev extra: with no committed lockfile an "
+            "unpinned checker can redden a green branch without a code change"
+        )
+
+
+def test_no_lockfile_is_tracked_and_none_is_frozen() -> None:
+    """The documented deviation: ``uv.lock`` is ignored, so nothing may demand it."""
+    ignored = (NOXFILE.parent / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "uv.lock" in ignored, "uv.lock is not in .gitignore"
+    for path in [NOXFILE, *sorted(WORKFLOWS_DIR.glob("*.yml"))]:
+        text = path.read_text(encoding="utf-8")
+        assert "--frozen" not in text, f"{path.name} passes --frozen but no lockfile is committed"
+
+
+# ---------------------------------------------------------------------------
+# Workflow hardening: permissions, pins, timeouts, concurrency, the release tag
+# ---------------------------------------------------------------------------
+_USES = re.compile(r"^\s*-?\s*uses:\s*(?P<ref>\S+)(?P<rest>.*)$")
+
+
+def _workflow_text(name: str) -> str:
+    return (WORKFLOWS_DIR / name).read_text(encoding="utf-8")
+
+
+def test_every_third_party_action_is_pinned_to_a_full_commit_sha() -> None:
+    """A mutable tag can be moved under a release; a commit SHA cannot.
+
+    The version stays readable in a trailing comment (``# v7.0.1``), which is what
+    lets a dependency bot propose the next pin.
+    """
+    unpinned: list[str] = []
+    for workflow in sorted(WORKFLOWS_DIR.glob("*.yml")):
+        for line in workflow.read_text(encoding="utf-8").splitlines():
+            match = _USES.match(line)
+            if match is None or match.group("ref").startswith("./"):
+                continue
+            ref = match.group("ref")
+            commented = re.search(r"#\s*v\d", match.group("rest")) is not None
+            if not re.search(r"@[0-9a-f]{40}$", ref) or not commented:
+                unpinned.append(f"{workflow.name}: {line.strip()}")
+    assert not unpinned, "actions not pinned to a full SHA with a version comment:\n" + "\n".join(
+        unpinned
+    )
+
+
+def test_every_workflow_grants_read_only_permissions_by_default() -> None:
+    """Top-level ``permissions`` exists, and nothing is ``write-all``."""
+    for workflow in sorted(WORKFLOWS_DIR.glob("*.yml")):
+        text = workflow.read_text(encoding="utf-8")
+        assert re.search(r"^permissions:\s*$", text, re.MULTILINE), (
+            f"{workflow.name} has no top-level `permissions:`, so it inherits the "
+            "repository default token"
+        )
+        assert "write-all" not in text, f"{workflow.name} grants write-all"
+        assert "pull_request_target" not in text, (
+            f"{workflow.name} uses pull_request_target, which runs fork code with secrets"
+        )
+
+
+def test_id_token_and_contents_write_are_granted_only_where_they_are_used() -> None:
+    """``id-token: write`` mints the publishing credential; ``contents: write`` edits releases."""
+    for job, body in ci_jobs().items():
+        if "id-token: write" in body:
+            assert re.search(r"gh-action-pypi-publish|deploy-pages", body), (
+                f"{job} grants id-token: write but publishes nothing with it"
+            )
+        if "contents: write" in body:
+            assert "action-gh-release" in body, (
+                f"{job} grants contents: write but creates no GitHub Release"
+            )
+            assert "id-token: write" not in body, (
+                f"{job} holds both id-token: write and contents: write; a Release step "
+                "must not share a job with the publishing credential"
+            )
+
+
+def test_every_job_has_a_timeout_and_every_workflow_a_concurrency_group() -> None:
+    for job, body in ci_jobs().items():
+        reusable = re.search(r"^    uses:\s*\./", body, re.MULTILINE) is not None
+        assert reusable or "timeout-minutes:" in body, f"{job} has no timeout-minutes"
+    for workflow in sorted(WORKFLOWS_DIR.glob("*.yml")):
+        assert re.search(
+            r"^concurrency:\s*$", workflow.read_text(encoding="utf-8"), re.MULTILINE
+        ), f"{workflow.name} declares no concurrency group"
+
+
+def test_the_release_checks_the_tag_and_reuses_the_ci_gates() -> None:
+    """A tag cannot publish a mislabelled wheel or skip a gate branch CI enforced."""
+    release = _workflow_text("release.yml")
+    verify = ci_jobs()["release.yml:verify"]
+    assert "GITHUB_REF_NAME" in verify and "project" in verify and "sys.exit(1)" in verify, (
+        "release.yml no longer fails when the tag differs from project.version"
+    )
+    for reusable in ("tests.yml", "lint.yml"):
+        assert f"uses: ./.github/workflows/{reusable}" in release, (
+            f"release.yml does not re-run {reusable} on the tag"
+        )
+        assert "workflow_call" in _workflow_text(reusable), (
+            f"{reusable} is not reusable (`on: workflow_call` is missing)"
+        )
+    assert re.search(r"needs:\s*\[tests, lint\]", release), (
+        "the build job no longer waits for the re-run tests and lint workflows"
+    )
+    assert "upload-artifact" in release and "if-no-files-found: error" in release, (
+        "release.yml does not upload the built artefacts, or tolerates an empty upload"
     )

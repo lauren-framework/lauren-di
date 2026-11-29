@@ -18,6 +18,7 @@ import asyncio
 import typing
 
 import pytest
+
 from lauren_di import (
     DestructError,
     DIContainer,

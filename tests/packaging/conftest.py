@@ -34,6 +34,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 #: Everything ``python -m build`` reads from the source tree.
 _BUILD_INPUTS = ("pyproject.toml", "README.md", "LICENSE")
+#: The importable package lives under ``src/`` (Hatchling's
+#: ``[tool.hatch.build.targets.wheel] packages``), so the copy below preserves the
+#: whole ``src`` layout: copying ``lauren_di`` to the copy's root would build a
+#: wheel from a tree whose layout the build configuration does not describe.
+_SRC = "src"
 _PACKAGE = "lauren_di"
 
 
@@ -43,8 +48,8 @@ def _source_copy(destination: pathlib.Path) -> pathlib.Path:
     for name in _BUILD_INPUTS:
         shutil.copy(ROOT / name, destination / name)
     shutil.copytree(
-        ROOT / _PACKAGE,
-        destination / _PACKAGE,
+        ROOT / _SRC / _PACKAGE,
+        destination / _SRC / _PACKAGE,
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     return destination

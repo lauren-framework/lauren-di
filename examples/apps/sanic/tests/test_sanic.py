@@ -35,6 +35,7 @@ from types import SimpleNamespace
 
 import pytest
 from _testing import load, require
+
 from lauren_di import DestructError
 
 require("sanic")

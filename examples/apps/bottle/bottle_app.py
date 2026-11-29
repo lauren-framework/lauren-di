@@ -44,6 +44,7 @@ for _path in (_HERE.parent.parent, _HERE.parents[3]):
 
 import _host  # noqa: E402
 import bottle_di  # noqa: E402
+
 from lauren_di import (  # noqa: E402
     DestructError,
     DIError,

@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+
 from lauren_di import (
     DIContainer,
     OverrideError,
@@ -156,7 +157,7 @@ class TestValuesOverride:
     def test_registered_multi_values_are_replaced(self) -> None:
         """Only the override values remain for the token."""
 
-        @injectable(multi=True, provides=["handlers"])
+        @injectable(multi=True, provides=["handlers"])  # ty: ignore[invalid-argument-type]
         def production_handler() -> str:
             return "production"
 
@@ -180,7 +181,7 @@ class TestExistingOverride:
     def test_alias_override_resolves_through_the_new_target(self) -> None:
         """The override's ``existing`` token is what gets resolved."""
 
-        @injectable(provides=["alias"])
+        @injectable(provides=["alias"])  # ty: ignore[invalid-argument-type]
         def production() -> str:
             return "production"
 

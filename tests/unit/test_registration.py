@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Annotated, Protocol, runtime_checkable
 
 import pytest
+
+from helpers import run
 from lauren_di import (
     CircularDependencyError,
     DecoratorUsageError,
@@ -27,8 +29,6 @@ from lauren_di import (
     use_factory,
     use_value,
 )
-
-from helpers import run
 
 pytestmark = pytest.mark.unit
 
@@ -99,8 +99,8 @@ def test_lifecycle_decorators_mark_their_methods() -> None:
         def down(self) -> None:
             pass
 
-    assert Service.up.__lauren_di_post_construct__ is True  # type: ignore[attr-defined]
-    assert Service.down.__lauren_di_pre_destruct__ is True  # type: ignore[attr-defined]
+    assert Service.up.__lauren_di_post_construct__ is True  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+    assert Service.down.__lauren_di_pre_destruct__ is True  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
 
 
 # -- the Provider record -----------------------------------------------------
@@ -169,7 +169,7 @@ def test_non_class_owner_is_rejected_at_registration() -> None:
         pass
 
     with pytest.raises(DecoratorUsageError) as caught:
-        DIContainer().register(Repo, owning_module="Billing")  # type: ignore[arg-type]
+        DIContainer().register(Repo, owning_module="Billing")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     assert caught.value.detail == {"token": "Repo", "owning_module": "'Billing'"}
 

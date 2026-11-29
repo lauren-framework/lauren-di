@@ -27,6 +27,7 @@ import flask_di
 # can be imported here, after it.
 from _host import build_container
 from flask import Flask, Response, jsonify, request
+
 from lauren_di import DestructError, Inject, Scope, injectable, post_construct, pre_destruct
 
 #: The observable trace. The app appends to it, the tests only read it, so the

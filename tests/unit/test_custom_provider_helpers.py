@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+
 from lauren_di import (
     CustomProvider,
     DecoratorUsageError,
@@ -221,7 +222,7 @@ class TestUseClass:
         """
         instance = object()
         with pytest.raises(DecoratorUsageError) as excinfo:
-            use_class(provide="store", use=instance)  # type: ignore[arg-type]
+            use_class(provide="store", use=instance)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
         assert "use_class.use must be a class" in str(excinfo.value)
         assert excinfo.value.detail["use"] == repr(instance)
@@ -263,7 +264,7 @@ class TestUseFactory:
         the caller actually passed.
         """
         with pytest.raises(DecoratorUsageError) as excinfo:
-            use_factory(provide="thing", factory="not callable")  # type: ignore[arg-type]
+            use_factory(provide="thing", factory="not callable")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
         assert "must be callable" in str(excinfo.value)
         assert excinfo.value.detail["factory"] == "'not callable'"

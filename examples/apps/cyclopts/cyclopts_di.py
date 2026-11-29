@@ -24,11 +24,14 @@ from typing import Any
 _APPS_DIR = pathlib.Path(__file__).resolve().parent.parent
 if str(_APPS_DIR) not in sys.path:
     sys.path.append(str(_APPS_DIR))
-_CHECKOUT = next((parent for parent in _APPS_DIR.parents if (parent / "lauren_di").is_dir()), None)
+_CHECKOUT = next(
+    (parent for parent in _APPS_DIR.parents if (parent / "src" / "lauren_di").is_dir()), None
+)
 if _CHECKOUT is not None and str(_CHECKOUT) not in sys.path:
     sys.path.append(str(_CHECKOUT))
 
 from _host import HostUnit, SyncBridge, build_container  # noqa: E402
+
 from lauren_di import DestructError  # noqa: E402
 
 #: ``sysexits.h`` EX_SOFTWARE: the container's teardown contract was broken.

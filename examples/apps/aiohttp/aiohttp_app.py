@@ -30,6 +30,7 @@ from uuid import uuid4
 from _host import build_container
 from aiohttp import web
 from aiohttp_di import AIOHTTP_REQUEST_TOKEN, CLOSES, SCOPE_KEY, Closed, current_scope, install
+
 from lauren_di import (
     DIContainer,
     Inject,

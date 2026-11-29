@@ -27,6 +27,7 @@ import re
 
 import prd_examples
 import pytest
+
 from lauren_di import ResolutionScope
 
 pytestmark = pytest.mark.unit

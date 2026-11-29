@@ -84,7 +84,7 @@ class Token:
     def __init__(self, name: str, *, unique: bool = True) -> None:
         # Runtime guard for callers reaching ``Token`` from untyped code: the
         # annotation says ``str``, the exception is the contract.
-        if not isinstance(name, str) or not name:  # pyright: ignore[reportUnnecessaryIsInstance]
+        if not isinstance(name, str) or not name:
             raise ValueError(f"Token(name) requires a non-empty string name; got {name!r}.")
         self._name = name
         self._unique = unique
@@ -355,7 +355,7 @@ def use_class(
     """
     _validate_token(provide, where="use_class")
     # Runtime guard: ``use`` is annotated ``type`` but arrives from user code.
-    if not isinstance(use, type):  # pyright: ignore[reportUnnecessaryIsInstance]
+    if not isinstance(use, type):
         raise DecoratorUsageError(
             f"use_class.use must be a class; got {use!r}",
             detail={"use": repr(use)},

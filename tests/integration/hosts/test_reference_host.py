@@ -21,6 +21,7 @@ import threading
 from typing import Any
 
 import pytest
+
 from lauren_di import (
     DestructError,
     DIContainer,
@@ -317,7 +318,7 @@ def test_t09_12_the_library_imports_no_framework() -> None:
     assert exported == "38"
 
     roots: set[str] = set()
-    for path in sorted((ROOT / "lauren_di").rglob("*.py")):
+    for path in sorted((ROOT / "src" / "lauren_di").rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -384,7 +385,7 @@ def test_t09_14_a_failing_post_construct_leaves_startup_raised() -> None:
         container.register(Exploding)
         with pytest.raises(RuntimeError):
             await container.startup()
-        return Exploding.__mro__ and 1, await container.shutdown()
+        return Exploding.__mro__ and 1, await container.shutdown()  # ty: ignore[invalid-explicit-return]
 
     cache_entries, errors = asyncio.run(scenario())
     assert cache_entries == 1

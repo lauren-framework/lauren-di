@@ -28,15 +28,6 @@ from typing import Annotated, Any
 from uuid import uuid4
 
 from _host import build_container
-from lauren_di import (
-    DIContainer,
-    Inject,
-    ResolutionScope,
-    Scope,
-    injectable,
-    post_construct,
-    pre_destruct,
-)
 from sanic import Sanic, response
 from sanic.request import Request
 from sanic.response import HTTPResponse
@@ -48,6 +39,16 @@ from sanic_di import (
     asgi_lifespan,
     current_scope,
     install,
+)
+
+from lauren_di import (
+    DIContainer,
+    Inject,
+    ResolutionScope,
+    Scope,
+    injectable,
+    post_construct,
+    pre_destruct,
 )
 
 _NAMES = count(1)

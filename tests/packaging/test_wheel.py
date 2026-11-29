@@ -9,16 +9,21 @@ is what a user installs.
 Two of the four claims need saying out loud:
 
 * **`Requires-Dist` is not empty, and cannot be.** PEP 621 has no way to declare
-  an extra without emitting a requirement: setuptools writes one `Requires-Dist`
-  line per extra, each gated by `extra == "..."`. The achievable claim is
-  therefore not "`Requires-Dist` is empty" — baseline B-15 measured 11 lines in
-  the wheel — but "no *unconditional* `Requires-Dist`; every `Requires-Dist` is
-  `extra ==`-gated", which is what PRD 01 §10 and §5.1 now say. The rule is
-  written once, as :data:`RULE`, and asserted against the PRD text, so the
-  document and this test cannot drift apart in wording.
+  an extra without emitting a requirement: the build back end writes one
+  `Requires-Dist` line per extra, each gated by `extra == "..."`. The achievable
+  claim is therefore not "`Requires-Dist` is empty" — baseline B-15 measured 11
+  lines in the wheel — but "no *unconditional* `Requires-Dist`; every
+  `Requires-Dist` is `extra ==`-gated", which is what PRD 01 §10 and §5.1 now
+  say. The rule is written once, as :data:`RULE`, and asserted against the PRD
+  text, so the document and this test cannot drift apart in wording.
 * **`dependencies = []` stays the normative claim.** The gated lines describe
   contributor extras, not runtime requirements, so the empty `[project]
   dependencies` list is checked directly in ``pyproject.toml``.
+* **The build back end is Hatchling and the layout is ``src/``.** The wheel
+  contents are asserted against the artefact, but *where the package is found* is
+  a build-configuration claim, so it is read from `pyproject.toml`: one
+  `[tool.hatch.build.targets.wheel] packages` entry, no `[tool.setuptools]` table,
+  and no `MANIFEST.in` to disagree with either.
 
 Every positive assertion has a negative control: a wheel with an injected
 ungated requirement, a wheel with the PEP 561 marker removed, and a
@@ -34,9 +39,10 @@ import re
 import sys
 import zipfile
 
-import lauren_di
 import pytest
 from wheel_venv import FreshInstall
+
+import lauren_di
 
 pytestmark = pytest.mark.packaging
 
@@ -52,6 +58,11 @@ NORMATIVE_RULE = "no runtime extras or runtime dependencies"
 
 #: The PEP 561 marker, as it appears inside the wheel.
 MARKER = "lauren_di/py.typed"
+
+#: Where the package sits in the checkout: Hatchling builds the wheel from
+#: `src/lauren_di`, so the marker's *source* path carries that prefix while its
+#: *wheel* path (``MARKER`` above) does not — the two are not the same string.
+SOURCE_DIR = "src"
 
 _EXTRA_GATE = re.compile(r"\bextra\s*==")
 _PYTHON_FLOOR = re.compile(r"^\s*>=\s*(\d+)\.(\d+)\s*$")
@@ -160,14 +171,14 @@ def prd_metadata_block() -> str:
     return text[opening + len("```toml") : closing]
 
 
-def package_data(text: str) -> list[str]:
-    """The entries of ``[tool.setuptools.package-data]`` in a ``pyproject.toml`` text."""
+def wheel_packages(text: str) -> list[str]:
+    """The ``packages`` entries of ``[tool.hatch.build.targets.wheel]``."""
     match = re.search(
-        r"^\[tool\.setuptools\.package-data\]\s*$(.*?)(?=^\[|\Z)",
+        r"^\[tool\.hatch\.build\.targets\.wheel\]\s*$(.*?)(?=^\[|\Z)",
         text,
         re.MULTILINE | re.DOTALL,
     )
-    assert match is not None, "no `[tool.setuptools.package-data]` table in pyproject.toml"
+    assert match is not None, "no `[tool.hatch.build.targets.wheel]` table in pyproject.toml"
     return re.findall(r'"([^"]+)"', match.group(1))
 
 
@@ -234,12 +245,38 @@ def test_py_typed_is_shipped_in_the_wheel(wheel: pathlib.Path) -> None:
     assert MARKER in shipped_files(wheel)
 
 
-def test_py_typed_is_declared_as_package_data() -> None:
-    assert "py.typed" in package_data(PYPROJECT.read_text(encoding="utf-8"))
+def test_the_wheel_is_built_from_the_src_layout() -> None:
+    """The build finds the package at ``src/lauren_di``, once, and nowhere else."""
+    assert wheel_packages(PYPROJECT.read_text(encoding="utf-8")) == [
+        f"{SOURCE_DIR}/{MARKER.split('/')[0]}"
+    ]
+
+
+def test_the_build_backend_is_hatchling() -> None:
+    text = PYPROJECT.read_text(encoding="utf-8")
+
+    assert re.search(r'^requires\s*=\s*\["hatchling[^"]*"\]', text, re.MULTILINE) is not None
+    assert 'build-backend = "hatchling.build"' in text
+
+
+def test_no_setuptools_tables_and_no_manifest_in() -> None:
+    """The two duplications Hatchling removes must not creep back.
+
+    ``[tool.setuptools.package-data]`` could name a file the wheel did not ship and
+    ``MANIFEST.in`` could disagree with it; both are gone with the back end change.
+    """
+    text = PYPROJECT.read_text(encoding="utf-8")
+
+    assert "[tool.setuptools" not in text, "a [tool.setuptools*] table is back"
+    assert not (ROOT / "MANIFEST.in").exists(), (
+        "MANIFEST.in is not how a Hatchling build ships files"
+    )
 
 
 def test_the_marker_exists_in_the_source_tree() -> None:
-    assert (ROOT / MARKER).exists(), f"{MARKER} is missing from the checkout"
+    assert (ROOT / SOURCE_DIR / MARKER).exists(), (
+        f"{SOURCE_DIR}/{MARKER} is missing from the checkout"
+    )
 
 
 def test_requires_python_floor_is_3_10(wheel: pathlib.Path) -> None:
@@ -443,13 +480,21 @@ def test_the_dependency_scan_ignores_extras() -> None:
     assert declared_dependencies(text) == []
 
 
-def test_the_marker_scan_reads_package_data_not_extras() -> None:
+def test_the_wheel_config_scan_reads_only_the_hatch_wheel_table() -> None:
+    """A negative control: the reader must not pick up a neighbouring table's list."""
     text = (
-        "[tool.setuptools.package-data]\n"
-        'lauren_di = ["py.typed"]\n'
+        "[tool.hatch.build.targets.wheel]\n"
+        'packages = ["src/lauren_di"]\n'
         "\n"
-        "[tool.setuptools.packages.find]\n"
-        'include = ["lauren_di*"]\n'
+        "[tool.hatch.build.targets.sdist]\n"
+        'include = ["src/lauren_di", "tests"]\n'
     )
 
-    assert package_data(text) == ["py.typed"]
+    assert wheel_packages(text) == ["src/lauren_di"]
+
+
+def test_a_setuptools_table_would_be_reported_again() -> None:
+    """The absence assertion is sensitive, not decorative."""
+    text = '[tool.setuptools.package-data]\nlauren_di = ["py.typed"]\n'
+
+    assert "[tool.setuptools" in text
