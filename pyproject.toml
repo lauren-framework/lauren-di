@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [project]
 name = "lauren-di"
@@ -79,14 +79,33 @@ docs = [
     "pymdown-extensions>=10.7",
 ]
 
-[tool.setuptools]
-include-package-data = true
+# src layout (Hatchling): the importable package lives at `src/lauren_di`, so an
+# interpreter that imports `lauren_di` from a checkout root gets an ImportError
+# instead of the working tree — the failure mode `nox -s release_test` exists to
+# catch cannot happen here, because only an *installed* wheel or an editable
+# install puts the package on `sys.path`.
+[tool.hatch.build.targets.wheel]
+packages = ["src/lauren_di"]
 
-[tool.setuptools.packages.find]
-include = ["lauren_di*"]
+# The sdist is declared, not inferred from the VCS file listing: a source
+# archive carries the package, the licence, and the human-readable top-level
+# documents, and nothing else. `prds/`, `examples/`, `docs/` and `tests/` are
+# repository material (they need the rest of the checkout to mean anything) and
+# a local `.cache/` or `uv.lock` must never leak into a release artefact.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/lauren_di",
+    "/LICENSE",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/pyproject.toml",
+]
 
-[tool.setuptools.package-data]
-lauren_di = ["py.typed"]
+# `py.typed` needs no separate declaration: PEP 561's marker ships because it is
+# a file *inside* the package directory, not because a data-file table names it.
+# Hatchling's sdist target includes the whole VCS-tracked tree, so there is no
+# `MANIFEST.in` to keep in sync with this file either — the two duplications
+# setuptools needed (`package-data` and `MANIFEST.in`) are both gone.
 
 # ---------------------------------------------------------------------------
 # Tests
@@ -107,12 +126,12 @@ markers = [
 [tool.coverage.run]
 source = ["lauren_di"]
 branch = true
-# ``lauren_di/_typing/forwardref.py`` is a vendored descendant of the
+# ``src/lauren_di/_typing/forwardref.py`` is a vendored descendant of the
 # standalone ``forwardref_evaluator`` reference implementation: it is
 # deliberately defensive (every branch is a fallback for a resolution
 # strategy the container never selects) and it is not part of the documented
 # public surface, so measuring it distorts the figure the gate is about.
-omit = ["lauren_di/_typing/*"]
+omit = ["src/lauren_di/_typing/*"]
 
 [tool.coverage.report]
 show_missing = true
@@ -149,10 +168,10 @@ exclude_lines = [
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-src = ["lauren_di", "tests", "scripts", "examples", "prds"]
+src = ["src", "tests", "scripts", "examples", "prds"]
 extend-exclude = [
     # Vendored reference implementation — kept byte-comparable with upstream.
-    "lauren_di/_typing/forwardref.py",
+    "src/lauren_di/_typing/forwardref.py",
     # ``prds/evidence/`` holds the throwaway probe scripts behind the ``E-nnn``
     # citations in PRDs 02-08, plus their recorded transcripts. They are *cited
     # evidence*, not scratch: reformatting one would invalidate the id it emits,
@@ -200,7 +219,7 @@ docstring-code-format = false
 # ---------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.10"
-files = ["lauren_di"]
+files = ["src/lauren_di"]
 # PRD 01 §5.6: the package is checked in `--strict` mode, and `nox -s typing`
 # additionally runs pyright in its own strict mode over the public surface.
 # `warn_unused_ignores` is part of `strict` and is deliberately left on: an
@@ -212,7 +231,7 @@ ignore_missing_imports = true
 show_error_codes = true
 pretty = true
 
-# `lauren_di/_typing/forwardref.py` is a vendored descendant of the standalone
+# `src/lauren_di/_typing/forwardref.py` is a vendored descendant of the standalone
 # `forwardref_evaluator` reference implementation, kept line-comparable with its
 # upstream so the two can be diffed. Its `# type: ignore` comments were written
 # for the mypy release that shipped it; three of them no longer suppress
@@ -233,9 +252,9 @@ warn_unused_ignores = false
 # `reportUnknown*` family: a value that decays to `Unknown` is exactly the
 # regression the `resolve` overloads exist to prevent.
 [tool.pyright]
-include = ["lauren_di", "tests/typing"]
+include = ["src/lauren_di", "tests/typing"]
 # Same rationale as the mypy override above: vendored, not part of the
 # documented surface, and already excluded from ruff and coverage.
-exclude = ["lauren_di/_typing/forwardref.py"]
+exclude = ["src/lauren_di/_typing/forwardref.py"]
 typeCheckingMode = "strict"
 pythonVersion = "3.10"

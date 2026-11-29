@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from lauren_di import DIContainer, MissingProviderError, injectable
 
 from helpers import run
+from lauren_di import DIContainer, MissingProviderError, injectable
 
 pytestmark = pytest.mark.integration
 

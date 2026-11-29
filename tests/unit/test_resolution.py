@@ -9,6 +9,8 @@ import re
 from typing import Annotated
 
 import pytest
+
+from helpers import run
 from lauren_di import (
     Depends,
     DIContainer,
@@ -18,8 +20,6 @@ from lauren_di import (
     Token,
     injectable,
 )
-
-from helpers import run
 
 pytestmark = pytest.mark.unit
 

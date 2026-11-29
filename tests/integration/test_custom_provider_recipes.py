@@ -18,6 +18,7 @@ import asyncio
 from typing import Annotated
 
 import pytest
+
 from lauren_di import (
     CustomProvider,
     DIContainer,

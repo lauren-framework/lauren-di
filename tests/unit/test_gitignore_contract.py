@@ -66,7 +66,7 @@ ARTEFACTS: tuple[str, ...] = (
     "coverage.xml",
     "htmlcov/index.html",
     "lauren_di.egg-info/PKG-INFO",
-    "lauren_di/__pycache__/__init__.cpython-314.pyc",
+    "src/lauren_di/__pycache__/__init__.cpython-314.pyc",
     "tests/unit/__pycache__/test_scopes.cpython-314-pytest-8.0.0.pyc",
     "scripts/__pycache__/build_reference.cpython-313.pyc",
     ".agenthicc/session.json",
@@ -107,9 +107,9 @@ TRACKED: tuple[str, ...] = (
     "docs/migration.md",
     "docs/reference.md",
     "docs/visibility.md",
-    "lauren_di/__init__.py",
-    "lauren_di/_container.py",
-    "lauren_di/py.typed",
+    "src/lauren_di/__init__.py",
+    "src/lauren_di/_container.py",
+    "src/lauren_di/py.typed",
     "prds/01-product-definition-and-public-api.md",
     "prds/README.md",
     "prds/evidence/16-docs-layout.md",
@@ -130,7 +130,7 @@ TRACKED: tuple[str, ...] = (
 #: ``run_all.py`` fails when a cited id is emitted by no probe (PRD 06 §6), so
 #: ignoring or deleting this directory would break the citation chain that the
 #: PRDs rest on. ``ruff check .`` reporting errors here is a *lint-scope* fact —
-#: the ``lint`` session targets ``lauren_di tests scripts noxfile.py`` — not a
+#: the ``lint`` session targets ``src tests scripts examples prds noxfile.py`` — not a
 #: reason to drop the files.
 EVIDENCE_BASE: tuple[str, ...] = (
     "prds/evidence/run_all.py",

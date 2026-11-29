@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator, Iterator
 from typing import Annotated, Protocol, runtime_checkable
 
 import pytest
+
+from helpers import run
 from lauren_di import (
     CircularDependencyError,
     DecoratorUsageError,
@@ -27,8 +29,6 @@ from lauren_di import (
     use_factory,
     use_value,
 )
-
-from helpers import run
 
 pytestmark = pytest.mark.unit
 

@@ -8,13 +8,13 @@
 *                       @lauren-framework/maintainers
 
 # The container itself — the only place a DI invariant may change.
-/lauren_di/_container.py  @lauren-framework/core
-/lauren_di/_scope.py      @lauren-framework/core
-/lauren_di/_overrides.py  @lauren-framework/core
-/lauren_di/_errors.py     @lauren-framework/core
+/src/lauren_di/_container.py  @lauren-framework/core
+/src/lauren_di/_scope.py      @lauren-framework/core
+/src/lauren_di/_overrides.py  @lauren-framework/core
+/src/lauren_di/_errors.py     @lauren-framework/core
 
 # Published surface: changing a signature here is a breaking change.
-/lauren_di/__init__.py    @lauren-framework/core
+/src/lauren_di/__init__.py    @lauren-framework/core
 /pyproject.toml           @lauren-framework/core
 
 # Documentation and the AI-readable references.

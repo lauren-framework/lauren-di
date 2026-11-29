@@ -24,9 +24,10 @@ import asyncio
 import pathlib
 import re
 
-import lauren_di
 import prd_examples
 import pytest
+
+import lauren_di
 
 pytestmark = pytest.mark.unit
 

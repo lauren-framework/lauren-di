@@ -52,6 +52,12 @@ htmlcov/
 .nox/
 
 # --- Virtualenvs and local environment -------------------------------------
+# `uv.lock` is deliberately NOT committed (an owner decision, recorded as a
+# deviation in AGENTS.md): `uv run` regenerates it locally, so it is ignored
+# rather than left to be committed by accident. Tool versions are pinned
+# exactly in `pyproject.toml` instead.
+uv.lock
+.cache/
 .venv/
 venv/
 env/

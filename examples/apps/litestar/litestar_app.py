@@ -26,6 +26,12 @@ if __name__ == "__main__":  # a direct run must still find the repo and the shar
             sys.path.insert(0, str(_parent))
 
 from _host import build_container
+from litestar import Litestar, Request, get
+from litestar.background_tasks import BackgroundTask
+from litestar.response import Stream
+from litestar_di import LITESTAR_SCOPE_TOKEN, DIMiddleware, current_scope, lifespan_hooks
+from litestar_di import hooks_only as litestar_hooks_only
+
 from lauren_di import (
     DIContainer,
     Inject,
@@ -35,11 +41,6 @@ from lauren_di import (
     post_construct,
     pre_destruct,
 )
-from litestar import Litestar, Request, get
-from litestar.background_tasks import BackgroundTask
-from litestar.response import Stream
-from litestar_di import LITESTAR_SCOPE_TOKEN, DIMiddleware, current_scope, lifespan_hooks
-from litestar_di import hooks_only as litestar_hooks_only
 
 
 @injectable()

@@ -67,7 +67,8 @@ pytest -k "visibility and not explain" -q
   the underscore is code.
 - Standard library only. **No runtime dependencies** — a patch that adds a
   `dependencies = [...]` entry needs an explicit human decision, not an agent's.
-- Python 3.10 – 3.14, PEP 561 typed (`lauren_di/py.typed` ships in the wheel).
+- Python 3.10 – 3.14, PEP 561 typed (`src/lauren_di/py.typed` ships in the wheel; the
+  build back end is Hatchling and the package uses a src layout).
 - Non-goals, to be stated as *absences* rather than promised as features: HTTP
   request objects, routing, extractors, scheduling, configuration loading, and
   the module-graph compiler.
@@ -75,7 +76,7 @@ pytest -k "visibility and not explain" -q
 ## 2. Layout
 
 ```
-lauren_di/
+src/lauren_di/
   __init__.py        public surface; __all__ is the contract (38 names)
   _container.py      DIContainer: registration, compile(), resolve(), lifecycle
   _decorators.py     @injectable, @post_construct, @pre_destruct, InjectableMeta
@@ -166,7 +167,7 @@ prds/                design records — read 01–08 before changing public beha
 |---|---|---|
 | `llms-full.txt` | `docs/reference.md` (`### Symbol` sections) | `python scripts/build_llms_full.py` |
 | `site/` | `docs/` + `mkdocs.yml` | `nox -s docs` |
-| `dist/*`, `build/` | `lauren_di/`, `pyproject.toml` | `nox -s build` |
+| `dist/*`, `build/` | `src/lauren_di/`, `pyproject.toml` | `nox -s build` |
 
 `llms-full.txt` is checked, not trusted: `scripts/check_llms_full.py` fails when
 a name in `__all__` has no `## Name` section or that section has no fenced

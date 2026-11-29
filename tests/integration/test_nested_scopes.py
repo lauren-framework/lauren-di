@@ -12,6 +12,8 @@ marker, like the rest of the suite.
 from __future__ import annotations
 
 import pytest
+
+from helpers import run
 from lauren_di import (
     DIContainer,
     LifecycleConfigError,
@@ -20,8 +22,6 @@ from lauren_di import (
     injectable,
     pre_destruct,
 )
-
-from helpers import run
 
 pytestmark = pytest.mark.integration
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 
 import pytest
+
+from helpers import run
 from lauren_di import (
     CircularDependencyError,
     DecoratorUsageError,
@@ -26,8 +28,6 @@ from lauren_di import (
     injectable,
     post_construct,
 )
-
-from helpers import run
 
 pytestmark = pytest.mark.integration
 

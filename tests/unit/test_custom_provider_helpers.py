@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+
 from lauren_di import (
     CustomProvider,
     DecoratorUsageError,

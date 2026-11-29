@@ -24,10 +24,11 @@ from pathlib import Path
 import adapters
 import probe
 import pytest
+
 from lauren_di import DIScopeViolationError, MissingProviderError
 
 #: The library whose framework-freedom C-12 asserts.
-LIBRARY = adapters.ROOT / "lauren_di"
+LIBRARY = adapters.ROOT / "src" / "lauren_di"
 
 #: Every host framework this branch demonstrates: none may appear in the library.
 HOST_FRAMEWORKS = frozenset(

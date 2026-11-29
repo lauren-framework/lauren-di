@@ -35,10 +35,11 @@ if str(_APPS_DIR) not in sys.path:
 # installing anything. In a real deployment ``lauren_di`` is already importable
 # and this branch is skipped because no sibling package directory exists.
 _CHECKOUT = _APPS_DIR.parents[1]
-if (_CHECKOUT / "lauren_di").is_dir() and str(_CHECKOUT) not in sys.path:
+if (_CHECKOUT / "src" / "lauren_di").is_dir() and str(_CHECKOUT) not in sys.path:
     sys.path.insert(0, str(_CHECKOUT))
 
 from _host import SCOPE_KEY, HostUnit, SyncBridge  # noqa: E402
+
 from lauren_di import DestructError, ResolutionScope, Token  # noqa: E402
 
 #: The token a provider uses to ask for the WSGI environ of its own request.

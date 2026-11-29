@@ -28,13 +28,15 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from _host import HostUnit
+
 from lauren_di import Token
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
 
-    from lauren_di import DestructError, DIContainer, ResolutionScope
     from sanic import Sanic
+
+    from lauren_di import DestructError, DIContainer, ResolutionScope
 
 LOGGER = logging.getLogger("examples.sanic")
 

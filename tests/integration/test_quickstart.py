@@ -29,11 +29,11 @@ import pathlib
 import re
 from typing import Any
 
-import lauren_di
 import pytest
-from lauren_di import DIContainer, Scope, injectable_meta
 
+import lauren_di
 from helpers import run
+from lauren_di import DIContainer, Scope, injectable_meta
 
 pytestmark = pytest.mark.integration
 

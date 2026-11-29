@@ -20,8 +20,9 @@ import pathlib
 import typing
 from typing import Any
 
-import lauren_di
 import pytest
+
+import lauren_di
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 GENERATOR = REPO_ROOT / "scripts" / "build_reference.py"

@@ -41,9 +41,9 @@ from types import MappingProxyType
 from typing import Annotated, Any, get_type_hints
 
 import pytest
-from lauren_di import DIContainer, Inject, ResolutionScope, Token, injectable
 
 from helpers import run
+from lauren_di import DIContainer, Inject, ResolutionScope, Token, injectable
 
 pytestmark = pytest.mark.unit
 

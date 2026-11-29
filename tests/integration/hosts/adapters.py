@@ -43,6 +43,7 @@ from typing import Any
 
 import probe
 import pytest
+
 from lauren_di import DestructError, ResolutionScope, Token
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]

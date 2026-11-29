@@ -42,7 +42,12 @@ import nox
 # Layout
 # ---------------------------------------------------------------------------
 ROOT = Path(__file__).parent
-PACKAGE_DIR = ROOT / "lauren_di"
+#: The package lives under ``src/`` (see ``[tool.hatch.build.targets.wheel]``), so
+#: the checkout root is *not* importable: `python -c "import lauren_di"` here only
+#: works through the session's editable install, which is the property
+#: ``release_test``'s wheel proof relies on.
+SRC_DIR = ROOT / "src"
+PACKAGE_DIR = SRC_DIR / "lauren_di"
 TESTS_DIR = ROOT / "tests"
 SCRIPTS_DIR = ROOT / "scripts"
 #: The framework examples: one app per host named in PRDs 10-14, plus the
@@ -130,7 +135,7 @@ PYRIGHT_NEGATIVE_RULE = "reportAssignmentType"
 #: exclusion is one directory wide, not ``prds`` wide: the checker itself is
 #: linted and formatted like any other code (``tests/unit/test_noxfile_contract``
 #: asserts both halves).
-RUFF_TARGETS = ("lauren_di", "tests", "scripts", "examples", "prds", "noxfile.py")
+RUFF_TARGETS = ("src", "tests", "scripts", "examples", "prds", "noxfile.py")
 
 nox.options.sessions = ["lint", "unit", "integration", "typecheck"]
 nox.options.reuse_existing_virtualenvs = True
@@ -253,7 +258,7 @@ def coverage(session: nox.Session) -> None:
 
     The threshold lives in ``[tool.coverage.report] fail_under`` in
     ``pyproject.toml`` — one source of truth for this session and CI. The
-    vendored ``lauren_di/_typing/`` resolver is omitted there because it is not
+    vendored ``src/lauren_di/_typing/`` resolver is omitted there because it is not
     part of the documented surface.
 
     The threshold is enforced by ``coverage report`` rather than left to
@@ -721,12 +726,12 @@ def release_test(session: nox.Session) -> None:
         session.error("no wheel found in dist/")
     session.install("--force-reinstall", "--no-deps", str(wheels[0]))
 
-    # Import the *installed wheel*, not the source checkout. Running this from
-    # the repository root puts ./lauren_di first on sys.path, so the import
-    # silently resolved to the working tree and the check passed even for an
-    # empty wheel. Importing from a scratch directory outside the tree makes
-    # site-packages the only candidate, and the assertions make a missing
-    # package or package-data file an error rather than a printout.
+    # Import the *installed wheel*, not the source checkout. The src layout
+    # already makes that hard to get wrong — the repository root holds no
+    # `lauren_di/` directory, so a bare `python -c "import lauren_di"` from here
+    # fails rather than silently resolving to the working tree — but the proof is
+    # still run from a scratch directory outside the tree, and its assertions make
+    # a missing package or package-data file an error rather than a printout.
     proof = (
         "import pathlib, lauren_di;"
         "pkg = pathlib.Path(lauren_di.__file__).resolve();"

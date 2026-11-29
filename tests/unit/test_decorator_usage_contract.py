@@ -19,6 +19,7 @@ leave a resource unclosed at shutdown.
 from __future__ import annotations
 
 import pytest
+
 from lauren_di import (
     DecoratorUsageError,
     InjectableMeta,

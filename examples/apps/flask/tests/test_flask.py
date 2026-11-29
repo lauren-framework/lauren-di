@@ -38,8 +38,9 @@ from wsgiref.simple_server import WSGIRequestHandler, WSGIServer, make_server
 
 import pytest
 from _testing import load, require
-from lauren_di import ResolutionScope
 from werkzeug.test import EnvironBuilder
+
+from lauren_di import ResolutionScope
 
 require("flask")
 

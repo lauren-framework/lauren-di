@@ -14,9 +14,9 @@ corpus two ways, because the rule was broken in both:
 * **fenced blocks** — ``prds/**/*.md``, ``README.md``, ``examples/README.md``, ``docs/**/*.md``,
   ``llms.txt`` and ``llms-full.txt``: the source the published documentation and the library
   are derived from, and what a coding agent reads as ground truth;
-* **python modules** — ``lauren_di/**``, ``tests/**``, ``examples/**`` and ``scripts/**``: the
+* **python modules** — ``src/**``, ``tests/**``, ``examples/**`` and ``scripts/**``: the
   package's own docstrings and the fixtures that write real Python. This half exists because
-  the markdown half alone reported "no offenders" while ``lauren_di/_container.py``'s module
+  the markdown half alone reported "no offenders" while ``src/lauren_di/_container.py``'s module
   docstring and ``tests/parity/test_matrix.py`` both spelled a dependency in annotation
   position — a guard that reads only markdown cannot see a docstring.
 
@@ -33,9 +33,9 @@ the gate an annotation, so ``tests/unit/test_resolution.py`` annotates a field w
 on purpose. Such a line carries the marker ``# field-gate fixture``, and the scanner honours it
 only when *both* hold: the comment sits on the offending line, and the file is one of
 :data:`MARKER_FILES` — a short, test-only list. Either half alone is too weak. The marker alone
-exempts the same line in ``lauren_di/_custom.py`` or in an example a reader copies, which is the
+exempts the same line in ``src/lauren_di/_custom.py`` or in an example a reader copies, which is the
 shape §5.5 forbids everywhere and the case this guard exists to catch (measured: a marked
-``x: Depends[Repo]`` appended to ``lauren_di/_custom.py`` passed the whole module). The file list
+``x: Depends[Repo]`` appended to ``src/lauren_di/_custom.py`` passed the whole module). The file list
 alone exempts a whole file, which is what #44 rejected. Together they are precise (one line) and
 bounded (one fixture), and ``test_the_marker_exempts_one_line_and_is_still_in_use`` asserts the
 mechanism, the confinement, and that every listed file still carries a marker it needs.
@@ -71,7 +71,7 @@ CONTRACT_FILES = ("README.md", "examples/README.md", "llms.txt", "llms-full.txt"
 
 #: Trees whose real python is subject to the same rule as the blocks above. ``prds/evidence``
 #: is not one of them; see the module docstring.
-SOURCE_ROOTS = ("lauren_di", "tests", "examples", "scripts")
+SOURCE_ROOTS = ("src", "tests", "examples", "scripts")
 
 #: The comment that exempts exactly the annotation line it sits on, in a listed file only (see
 #: the module docstring).
@@ -83,14 +83,14 @@ FIXTURE_MARKER = "field-gate fixture"
 #: trust, which is what stops the exemption widening unnoticed.
 MARKER_FILES = ("tests/unit/test_resolution.py",)
 
-#: Every entry in :data:`MARKER_FILES` must live under this root: shipped code (``lauren_di/``)
+#: Every entry in :data:`MARKER_FILES` must live under this root: shipped code (``src/lauren_di/``)
 #: and the examples a reader copies are never exempt.
 MARKER_ROOT = "tests"
 
 #: One file per tree that must *not* be able to honour the marker, so the confinement is proven
 #: against the shipped package, a published example and a build script rather than asserted.
 UNMARKABLE = (
-    "lauren_di/_custom.py",
+    "src/lauren_di/_custom.py",
     "examples/01_minimal_singleton.py",
     "scripts/build_reference.py",
 )
@@ -108,8 +108,8 @@ REQUIRED = (
 #: Files the module walk must reach: the docstring that carried the defect, the module that
 #: defines the spelling, and the fixture that was corrected alongside it.
 REQUIRED_SOURCES = (
-    "lauren_di/_container.py",
-    "lauren_di/types.py",
+    "src/lauren_di/_container.py",
+    "src/lauren_di/types.py",
     "tests/parity/test_matrix.py",
 )
 
@@ -471,7 +471,7 @@ def test_the_marker_exempts_one_line_and_is_still_in_use() -> None:
     # The confinement, in both directions: the same marked line is still a violation when the
     # file is not listed, so the exemption cannot travel into shipped code or an example a
     # reader copies. This is the hole a line-only marker left open (measured: a marked
-    # `x: Depends[Repo]` appended to `lauren_di/_custom.py` passed every test in this module).
+    # `x: Depends[Repo]` appended to `src/lauren_di/_custom.py` passed every test in this module).
     for shipped in UNMARKABLE:
         expected = [Finding(shipped, 3, "Depends[Repo]")]
         assert violations(MARKED_MODULE, label=shipped) == expected, (

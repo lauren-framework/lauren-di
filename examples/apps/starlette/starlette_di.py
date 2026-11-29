@@ -25,9 +25,10 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-import lauren_di as di
 from _host import SCOPE_KEY, HostUnit, report_to
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+import lauren_di as di
 
 #: The host-owned object this app declares in ``value_tokens=`` (IC-6).
 #:

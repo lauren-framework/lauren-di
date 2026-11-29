@@ -24,6 +24,7 @@ from functools import partial
 from typing import Any
 
 import _host
+
 from lauren_di import DestructError, DIContainer, ResolutionScope
 
 #: Builds the host values for one unit of work, keyed by their tokens (IC-6).

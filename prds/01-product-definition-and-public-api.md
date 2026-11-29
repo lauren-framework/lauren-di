@@ -147,7 +147,8 @@ docs = ["mkdocs>=1.6", "mkdocs-material>=9.5", "pymdown-extensions>=10.7"]
 
 - **Import package:** `lauren_di` (underscore), distribution `lauren-di` (hyphen), matching the
   sibling convention `lauren-middlewares` → `lauren_middlewares` (D-1).
-- **PEP 561:** `lauren_di/py.typed` is shipped in the wheel and listed in package data. No
+- **PEP 561:** `lauren_di/py.typed` is shipped in the wheel, because the marker sits inside the
+  package directory the build includes (`src/lauren_di`). No
   inline `type: ignore` is required to use the public API.
 - **Runtime dependencies:** none, and no module *requires* anything outside the standard library —
   the wheel installs and imports in an environment that contains nothing else (G4). The

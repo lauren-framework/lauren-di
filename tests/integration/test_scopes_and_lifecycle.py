@@ -8,6 +8,8 @@ exercised rather than mocked.
 from __future__ import annotations
 
 import pytest
+
+from helpers import run
 from lauren_di import (
     DIContainer,
     DIScopeViolationError,
@@ -17,8 +19,6 @@ from lauren_di import (
     post_construct,
     pre_destruct,
 )
-
-from helpers import run
 
 pytestmark = pytest.mark.integration
 

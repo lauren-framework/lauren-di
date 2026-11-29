@@ -26,8 +26,9 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-import lauren_di
 import pytest
+
+import lauren_di
 
 pytestmark = pytest.mark.unit
 

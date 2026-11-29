@@ -135,7 +135,7 @@ this rule is absolute.
 
 | Path | What lives there |
 |------|------------------|
-| `lauren_di/` | the package; `__all__` in `__init__.py` is the public surface |
+| `src/lauren_di/` | the package; `__all__` in `__init__.py` is the public surface |
 | `tests/unit/`, `tests/integration/` | behaviour |
 | `tests/packaging/` | the built wheel: contents, metadata, import graph |
 | `tests/docs/` | the PRD's own examples |
@@ -189,8 +189,8 @@ Rules for a documentation change:
 
 One symbol means five edits, all in the same commit:
 
-1. Implement it in the private module under `lauren_di/` that owns the concept.
-2. Export it from `lauren_di/__init__.py` and add it to `__all__` in sorted order
+1. Implement it in the private module under `src/lauren_di/` that owns the concept.
+2. Export it from `src/lauren_di/__init__.py` and add it to `__all__` in sorted order
    (`RUF022` enforces the sort).
 3. Give it a docstring: the first line becomes the summary in the API reference.
 4. Regenerate the derived artefacts: `python scripts/build_reference.py`, then
@@ -204,7 +204,7 @@ name with no API section fails `docs_contract`, not review.
 
 An error is one class, one code string, two doc rows and a PRD row:
 
-1. Subclass `DIError` in `lauren_di/_errors.py` with a lowercase snake-case `code`
+1. Subclass `DIError` in `src/lauren_di/_errors.py` with a lowercase snake-case `code`
    (`missing_provider`, `circular_dependency`) and a docstring stating when it is
    raised. Export it and regenerate the reference as above.
 2. Add a row to the catalogue in `docs/errors.md`: class, `code`, cause.
@@ -216,7 +216,7 @@ An error is one class, one code string, two doc rows and a PRD row:
 ## Review checklist
 
 - [ ] All ten boundary questions answer no.
-- [ ] `dependencies = []` is still empty and nothing under `lauren_di/` imports
+- [ ] `dependencies = []` is still empty and nothing under `src/lauren_di/` imports
       outside the standard library.
 - [ ] `nox -s ci` is green, and no gate was relaxed to get there.
 - [ ] New public names are in `__all__`, sorted, and in the PRD symbol table.

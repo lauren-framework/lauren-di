@@ -24,7 +24,7 @@ of scope for this package, however reasonable the feature sounds.
 ```bash
 pip install -e ".[dev]"
 
-pytest -q                      # full suite: 1018 tests (992 on 3.10); +60 parity with ../lauren-framework
+pytest -q                      # full suite: 1021 tests (995 on 3.10); +60 parity with ../lauren-framework
 pytest tests/unit -q           # one layer
 pytest -k "visibility" -q      # one topic
 
@@ -106,7 +106,7 @@ the code is a bug in one of the two.
 | Why visibility works the way it does | `prds/06-module-visibility-decision-record.md` |
 | Overrides and test isolation | `prds/07-testing-overrides-and-isolation.md` |
 | Symbol-by-symbol migration notes | `prds/08-framework-compatibility-and-migration.md` |
-| How resolution is implemented | `lauren_di/_container.py` |
+| How resolution is implemented | `src/lauren_di/_container.py` |
 | How the project is checked | `noxfile.py`, `.github/workflows/` |
 
 The design records in `prds/` are the *reason* the code looks the way it does.

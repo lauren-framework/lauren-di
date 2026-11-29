@@ -31,13 +31,14 @@ import re
 import sys
 from typing import Any
 
-import lauren_di
 import pytest
+
+import lauren_di
 
 pytestmark = pytest.mark.unit
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
-PACKAGE_DIR = REPO_ROOT / "lauren_di"
+PACKAGE_DIR = REPO_ROOT / "src" / "lauren_di"
 
 try:  # stdlib on 3.11+, and 3.10 is still a supported interpreter.
     import tomllib
@@ -145,8 +146,13 @@ def test_packaging_metadata_matches_the_library() -> None:
     for pattern in project["license-files"]:
         assert (REPO_ROOT / pattern).is_file(), f"license file {pattern!r} is missing"
 
-    package_data = config["tool"]["setuptools"]["package-data"]["lauren_di"]
-    assert "py.typed" in package_data, "py.typed must be declared as package data"
+    package_data = config["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
+    assert package_data == ["src/lauren_di"], (
+        f"the wheel target must name the src-layout package and nothing else: {package_data}"
+    )
+    assert "py.typed" in {path.name for path in PACKAGE_DIR.iterdir()}, (
+        "py.typed must sit inside the package Hatchling ships"
+    )
 
 
 @pytest.mark.skipif(tomllib is None, reason="tomllib is stdlib on Python 3.11+")

@@ -42,6 +42,11 @@ for _path in (_HERE.parent.parent, _HERE.parents[3]):
 
 import _host  # noqa: E402
 import pyramid_di  # noqa: E402
+from pyramid.config import Configurator  # noqa: E402
+from pyramid.events import NewResponse  # noqa: E402
+from pyramid.request import Request  # noqa: E402
+from pyramid.response import Response  # noqa: E402
+
 from lauren_di import (  # noqa: E402
     DestructError,
     DIError,
@@ -52,10 +57,6 @@ from lauren_di import (  # noqa: E402
     post_construct,
     pre_destruct,
 )
-from pyramid.config import Configurator  # noqa: E402
-from pyramid.events import NewResponse  # noqa: E402
-from pyramid.request import Request  # noqa: E402
-from pyramid.response import Response  # noqa: E402
 
 #: The host value: every unit is handed the WSGI environ, keyed by this token.
 #: Declaring it keeps ``strict_request_scope`` on, because the app really does

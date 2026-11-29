@@ -20,10 +20,10 @@ from __future__ import annotations
 import gc
 
 import pytest
-from lauren_di import DIContainer, Scope, injectable
-from lauren_di._scope import _ScopeCache
 
 from helpers import run
+from lauren_di import DIContainer, Scope, injectable
+from lauren_di._scope import _ScopeCache
 
 pytestmark = pytest.mark.unit
 

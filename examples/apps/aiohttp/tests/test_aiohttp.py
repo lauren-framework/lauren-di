@@ -35,6 +35,7 @@ from collections.abc import Sequence
 import pytest
 from _testing import load, require
 from aiohttp.test_utils import TestClient, TestServer
+
 from lauren_di import DestructError
 
 require("aiohttp")

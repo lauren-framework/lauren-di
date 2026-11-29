@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+
+from helpers import run
 from lauren_di import (
     DIContainer,
     OptionalDep,
@@ -16,8 +18,6 @@ from lauren_di import (
     building_with,
     injectable,
 )
-
-from helpers import run
 
 pytestmark = pytest.mark.integration
 

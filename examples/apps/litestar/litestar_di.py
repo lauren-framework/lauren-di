@@ -36,15 +36,17 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from _host import HostUnit, report_to
-from lauren_di import Token
 from litestar.middleware import ASGIMiddleware
+
+from lauren_di import Token
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from lauren_di import DestructError, DIContainer, ResolutionScope
     from litestar import Request
     from litestar.types import ASGIApp, Receive, Scope, Send
+
+    from lauren_di import DestructError, DIContainer, ResolutionScope
 
 LOGGER = logging.getLogger("examples.litestar")
 

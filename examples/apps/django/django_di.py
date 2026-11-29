@@ -32,6 +32,7 @@ from django.apps import apps
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connections
 from django.http import HttpRequest, HttpResponseBase
+
 from lauren_di import DestructError, DIContainer, DIError, ResolutionScope, Token
 
 LOGGER = logging.getLogger("lauren_di.examples.django")
