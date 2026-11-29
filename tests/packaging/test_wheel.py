@@ -40,9 +40,9 @@ import sys
 import zipfile
 
 import pytest
-from wheel_venv import FreshInstall
 
 import lauren_di
+from wheel_venv import FreshInstall
 
 pytestmark = pytest.mark.packaging
 

@@ -44,11 +44,12 @@ def test_t16_45_a_persona_program_behaves_identically_in_the_installed_wheel(
 
 _SURFACE_PROBE = """
 import json, sys
+before = set(sys.modules)  # the interpreter's own start-up (a sitecustomize, say)
 import lauren_di
 import lauren_di.types
 stdlib = set(sys.stdlib_module_names)
 third_party = sorted(
-    m for m in sys.modules
+    m for m in set(sys.modules) - before
     if "." not in m and m not in stdlib and m != "lauren_di" and not m.startswith("_")
 )
 ladder = lauren_di.types.DEFAULT_LADDER
