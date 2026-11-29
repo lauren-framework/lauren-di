@@ -16,13 +16,14 @@ process — never see each other's overrides.
 from __future__ import annotations
 
 import contextlib
+import enum
 from collections.abc import Callable, Generator, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 
 from ._errors import OverrideError
-from .types import Scope
+from .types import ScopeLike
 
 #: The override kinds a :class:`ProviderOverride` can carry.
 OVERRIDE_KINDS: frozenset[str] = frozenset({"value", "values", "class", "factory", "existing"})
@@ -49,7 +50,7 @@ class ProviderOverride:
     factory: Callable[..., Any] | None = None
     injects: tuple[Any, ...] = ()
     existing: Any = None
-    scope: Scope | None = None
+    scope: ScopeLike | enum.Enum | None = None
     optional: bool = False
     #: What the override replaces, for error messages ("provider", "guard", …).
     role: str = "provider"

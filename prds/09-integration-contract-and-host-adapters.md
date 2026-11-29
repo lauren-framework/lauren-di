@@ -275,6 +275,11 @@ services after the first chunk. The body then streams from objects whose `aclose
 already run. The pure middleware closes after the last chunk, which is the only correct
 point. The ASGI page applies this to Starlette and FastAPI; the rule is framework-neutral.
 
+The *level* a unit opens at is the application's decision, not the adapter's: every adapter opens
+`container.scope(level=<configured>)`, where the configured level defaults to the ladder's narrowest node
+level (`request` on the default ladder) and none spells a level name (PRD 16 §5.11, T16-35; the reference
+adapter reads `LAUREN_DI_UNIT_LEVEL` or a `level=` argument).
+
 The close point is a property of the host's **transport**, not of its handler signature.
 An adapter that closes when the handler returns is wrong for every streaming response and
 for every background task that outlives the response.

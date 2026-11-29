@@ -38,11 +38,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import threading
 from collections.abc import Coroutine, Mapping
 from typing import Any, TypeVar
 
-from lauren_di import DestructError, DIContainer, ResolutionScope
+from lauren_di import DestructError, DIContainer, ResolutionScope, ScopeSet
 
 T = TypeVar("T")
 
@@ -56,12 +57,28 @@ LOGGER = logging.getLogger("lauren_di.examples")
 #: bug, and a module-level global would be overwritten by the next request.
 SCOPE_KEY = "lauren_di_scope"
 
+#: The configuration key naming the ladder level a unit opens at (PRD 16 §5.11.5).
+#:
+#: A host adapter never says which level a unit is: the application owns the
+#: ladder, so the level is configuration. Unset, :class:`HostUnit` opens the
+#: ladder's narrowest node level (``request`` on the default ladder), which is what
+#: every example did before ladders were extensible; set it to ``job`` and the same
+#: adapter opens the application's ``job`` level instead. No adapter spells a level
+#: name in code, so none can disagree with the ladder the application declared.
+LEVEL_ENV = "LAUREN_DI_UNIT_LEVEL"
+
+
+def configured_level() -> str | None:
+    """The level units open at, from :data:`LEVEL_ENV`; ``None`` means the ladder's default."""
+    return os.environ.get(LEVEL_ENV) or None
+
 
 def build_container(
     *,
     value_tokens: tuple[Any, ...] = (),
     overrides: Any = None,
     strict_request_scope: bool = True,
+    scopes: ScopeSet | None = None,
 ) -> DIContainer:
     """Build the process-wide container: IC-1, IC-2 and IC-6, in one place.
 
@@ -82,8 +99,9 @@ def build_container(
     Args:
         value_tokens: Tokens the host supplies per unit, e.g. ``(REQUEST,)``.
         overrides: An ``OverridePlan`` for tests, or ``None``.
-        strict_request_scope: Whether resolving a ``REQUEST`` token outside a
-            scope is an error. Defaults to ``True``.
+        strict_request_scope: Whether resolving a node-scoped token (``REQUEST``
+            on the default ladder) outside a scope is an error. Defaults to ``True``.
+        scopes: The application's ladder (PRD 16), or ``None`` for the default one.
 
     Returns:
         An unstared ``DIContainer``. Callers register their providers and then
@@ -93,6 +111,7 @@ def build_container(
         value_tokens=value_tokens,
         overrides=overrides,
         strict_request_scope=strict_request_scope,
+        scopes=scopes,
     )
 
 
@@ -118,7 +137,7 @@ class HostUnit:
     the response may already be committed.
     """
 
-    __slots__ = ("_closed", "_container", "_report", "_scope", "_values")
+    __slots__ = ("_closed", "_container", "_level", "_report", "_scope", "_values")
 
     def __init__(
         self,
@@ -126,6 +145,7 @@ class HostUnit:
         *,
         values: Mapping[Any, Any] | None = None,
         report: Any = None,
+        level: object | None = None,
     ) -> None:
         """Bind a unit to ``container``; nothing is opened until :meth:`open`.
 
@@ -136,7 +156,11 @@ class HostUnit:
                 ``InvalidProviderError`` — the host's bug, early and loud.
             report: Optional callable ``(errors) -> None`` used instead of the
                 default log line, for hosts with a metrics channel.
+            level: The ladder level the unit opens at. ``None`` reads
+                :data:`LEVEL_ENV`, and when that is unset too, the ladder's
+                narrowest node level.
         """
+        self._level = level if level is not None else configured_level()
         self._container = container
         self._values = dict(values or {})
         self._report = report
@@ -174,7 +198,7 @@ class HostUnit:
             raise RuntimeError(
                 "this unit already opened a scope (IC-3): one unit of work, one scope"
             )
-        self._scope = self._container.scope(values=self._values)
+        self._scope = self._container.scope(level=self._level, values=self._values)
         return await self._scope.__aenter__()
 
     async def close(self) -> tuple[DestructError, ...]:

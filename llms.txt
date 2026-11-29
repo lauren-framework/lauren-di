@@ -70,7 +70,8 @@ per public symbol with a signature and a runnable example.
 
 ## Public surface (`lauren_di.__all__`)
 
-Container and scopes: `DIContainer`, `ResolutionScope`, `Scope`.
+Container and scopes: `DIContainer`, `ResolutionScope`, `Scope`, `Carrier`,
+`ScopeLike`, `ScopeDef`, `ScopeSet`.
 
 Declarations: `injectable`, `injectable_meta`, `post_construct`, `pre_destruct`,
 `Depends`, `Inject`, `OptionalDep`, `InjectableMeta`.
@@ -92,7 +93,7 @@ Errors: `DIError`, `CircularDependencyError`, `DIScopeViolationError`,
 
 1. `container.compile()` validates; `resolve()` dispatches. Misuse fails before
    traffic, not on the request path.
-2. `Scope` order is load-bearing: a consumer may not outlive its dependency
+2. Scope rank is load-bearing: a consumer may not outlive its dependency
    (`SINGLETON` depending on `REQUEST` is an error).
 3. `@post_construct` runs bases-first, `@pre_destruct` runs subclasses-first, and
    hooks across a hierarchy must use distinct method names.

@@ -46,6 +46,7 @@ without becoming a dependency of this library.
 **Guides**
 
 - [Scopes and lifecycle](guides/scopes.md) — the part that bites.
+- [Bring your own scope](guides/bring-your-own-scope.md) — your own ladder, an enum you already have, a library's own scope type.
 - [Custom providers and tokens](guides/custom-providers.md) — non-class bindings and `list[T]`.
 - [Testing and overrides](guides/testing.md) — per-build substitution and fixtures.
 - [Hosting in a framework](guides/hosting.md) — the host-adapter contract.
