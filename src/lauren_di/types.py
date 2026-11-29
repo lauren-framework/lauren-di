@@ -153,7 +153,7 @@ _CARRIERS: dict[Scope, Carrier] = {
 }
 
 
-def _key(value: Any) -> tuple[type, Any]:
+def _key(value: Any) -> tuple[type[Any], Any]:
     """The lookup key for a scope value: its type *and* its value.
 
     A bare ``dict`` lookup would treat ``Other.X = 2`` (a foreign ``IntEnum``) and
@@ -161,7 +161,7 @@ def _key(value: Any) -> tuple[type, Any]:
     their ints. That is exactly the silent coincidence PRD 16 §1.2 removes, so
     the type is part of the key.
     """
-    return (type(value), value)
+    return (type(value), value)  # pyright: ignore[reportUnknownVariableType]
 
 
 def _render(value: Any) -> str:
@@ -230,8 +230,8 @@ class ScopeSet:
             raise _ladder_error("a ladder needs at least one Carrier.CONTAINER level", flat)
         self._levels: tuple[Any, ...] = ordered
         self._by_name: dict[str, Any] = {lv.name: lv for lv in ordered}
-        self._index: dict[tuple[type, Any], Any] = {_key(lv): lv for lv in ordered}
-        self._aliases: dict[tuple[type, Any], Any] = {}
+        self._index: dict[tuple[type[Any], Any], Any] = {_key(lv): lv for lv in ordered}
+        self._aliases: dict[tuple[type[Any], Any], Any] = {}
         for raw_key, target in [*inherited, *(aliases or {}).items()]:
             self._add_alias(raw_key, target, flat)
         if default is None:
@@ -250,11 +250,13 @@ class ScopeSet:
             raise _ladder_error(
                 f"{level!r} is not a ScopeLike (needs name, rank and carrier)", everything
             )
-        if not isinstance(level.name, str) or not level.name:
+        # Runtime guards: a ladder is built from user objects the protocol only
+        # *annotates*, so the attributes are checked, not trusted.
+        if not isinstance(level.name, str) or not level.name:  # pyright: ignore[reportUnnecessaryIsInstance]
             raise _ladder_error(f"{level!r} has no non-empty str name", everything)
-        if not isinstance(level.rank, int) or isinstance(level.rank, bool):
+        if not isinstance(level.rank, int) or isinstance(level.rank, bool):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise _ladder_error(f"level {level.name!r} has a non-int rank", everything)
-        if not isinstance(level.carrier, Carrier):
+        if not isinstance(level.carrier, Carrier):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise _ladder_error(f"level {level.name!r} has a non-Carrier carrier", everything)
         try:
             hash(level)

@@ -370,7 +370,7 @@ class DIContainer:
         #: ``None`` is the default ladder, i.e. today's behaviour.
         if scopes is None:
             self._ladder: ScopeSet = DEFAULT_LADDER
-        elif isinstance(scopes, ScopeSet):
+        elif isinstance(scopes, ScopeSet):  # pyright: ignore[reportUnnecessaryIsInstance]
             self._ladder = scopes
         else:
             raise LifecycleConfigError(
@@ -2276,7 +2276,7 @@ class DIContainer:
             return request_cache
         found: dict[Any, Any] | None = owner_for(provider.scope)
         if found is None:
-            open_levels: list[str] = request_cache.open_levels()  # type: ignore[attr-defined]
+            open_levels = cast("list[str]", request_cache.open_levels())  # type: ignore[attr-defined]  # pyright: ignore[reportUnknownMemberType]
             name = _describe(provider.cls)
             raise LifecycleViolationError(
                 f"{name} is {provider.scope.name}-scoped but no {provider.scope.name} scope "
