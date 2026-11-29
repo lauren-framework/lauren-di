@@ -339,7 +339,12 @@ def examples(session: nox.Session) -> None:
         requests.extend(["-r", str(requirement)])
     session.install("-c", str(EXAMPLES_CONSTRAINTS), *requests)
     session.run("python", str(EXAMPLES_PINS), "--verify")
-    session.run("pytest", str(EXAMPLES_APPS_DIR), "-q", *session.posargs)
+    # `-W default` overrides the suite-wide `filterwarnings = ["error"]` for this run
+    # only: the warnings these apps raise are the *host frameworks'* (starlette's
+    # `httpx` deprecation, pyramid's `pkg_resources`, sanic's syntax warning on 3.14),
+    # which the pinned closure fixes and this repository cannot act on. The project's
+    # own code is still held to errors by `tests` and `coverage`.
+    session.run("pytest", "-W", "default", str(EXAMPLES_APPS_DIR), "-q", *session.posargs)
 
 
 # ---------------------------------------------------------------------------
