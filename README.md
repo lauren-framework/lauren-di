@@ -226,8 +226,6 @@ Everything ships in this repository, and the same pages are published at
   caches, `@post_construct` / `@pre_destruct`.
 - [Bring your own scope](docs/guides/bring-your-own-scope.md) — your own ladder,
   an enum you already have, a library's own scope type.
-- [Bring your own scope](docs/guides/bring-your-own-scope.md) — your own ladder,
-  an enum you already have, a library's own scope type.
 - [Custom providers](docs/guides/custom-providers.md) — `use_value`,
   `use_class`, `use_factory`, `use_existing`.
 - [Testing and overrides](docs/guides/testing.md) — per-build `OverridePlan`s,
