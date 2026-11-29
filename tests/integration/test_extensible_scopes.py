@@ -617,9 +617,9 @@ def test_t16_30_an_unmapped_member_is_unknown_scope_and_names_the_aliases_held()
         DIContainer(scopes=ladder).register(Savepoint)
     detail = caught.value.detail
     assert detail["reason"] == "unknown_scope"
-    assert detail["aliases"] == ["CONNECTION"]
+    assert detail["aliases"] == ["DbScope.CONNECTION"]
     assert detail["known"] == ["request", "app"]
-    assert "aliases held: CONNECTION" in caught.value.message
+    assert "aliases held: DbScope.CONNECTION" in caught.value.message
 
 
 def test_t16_31_two_libraries_with_two_scope_types_coexist_in_one_container() -> None:

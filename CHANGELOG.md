@@ -72,6 +72,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the one its provider declares (identical to before on the default ladder, which has
   one node level). `strict_request_scope` applies to every node level and its error
   names the provider's level.
+- The `unknown_scope` message names a foreign enum member as `Type.MEMBER`, lists the aliases the
+  ladder holds the same way, and says how to map it (`aliases={Type.MEMBER: '<level>'}`); a
+  mistyped level name gets a `did you mean` suggestion.
 - Scope names in `DIScopeViolationError` messages and `detail` come from the ladder's
   `name`; the message for a generator provider on an untracked level now reads
   "cannot use the transient scope".

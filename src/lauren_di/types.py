@@ -14,6 +14,7 @@ container, the compiler, the scope tree and every message read a scope through
 
 from __future__ import annotations
 
+import difflib
 import enum
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -165,8 +166,16 @@ def _key(value: Any) -> tuple[type[Any], Any]:
 
 
 def _render(value: Any) -> str:
-    """A stable rendering of any scope value for a message."""
+    """A stable rendering of any scope value for a message.
+
+    A foreign enum member renders as ``Type.MEMBER``: two libraries may both have a
+    member called ``CONNECTION``, and a bare name would not say whose it is.
+    """
+    if isinstance(value, str):
+        return value
     name = getattr(value, "name", None)
+    if isinstance(value, enum.Enum) and not isinstance(value, ScopeLike):
+        return f"{type(value).__name__}.{value.name}"
     if isinstance(name, str) and name:
         return name
     return repr(value)
@@ -360,9 +369,15 @@ class ScopeSet:
             if aliases:
                 detail["aliases"] = aliases
                 hint = f"; aliases held: {', '.join(aliases)}"
+            shown = _render(value)
+            if isinstance(value, str):  # a mistyped level name: suggest, do not lecture
+                close = difflib.get_close_matches(value, known, n=1)
+                advice = f"; did you mean {close[0]!r}?" if close else ""
+            else:  # a foreign scope: say how to map it
+                advice = f". Map it with ScopeSet(..., aliases={{{shown}: '<level>'}})"
             raise LifecycleConfigError(
-                f"scope {_render(value)!r} is not a level of this container's ladder "
-                f"(known: {', '.join(known)}{hint})",
+                f"scope {shown!r} is not a level of this container's ladder "
+                f"(known: {', '.join(known)}{hint}){advice}",
                 detail=detail,
             )
         level: ScopeLike = found

@@ -174,7 +174,7 @@ try:
     container.register(Savepoint)  # a lifetime the application has not mapped
 except LifecycleConfigError as error:
     assert error.detail["reason"] == "unknown_scope"
-    assert error.detail["aliases"] == ["CONNECTION", "STATEMENT"]
+    assert error.detail["aliases"] == ["DbScope.CONNECTION", "DbScope.STATEMENT"]
     assert error.detail["known"] == ["transient", "request", "app"]
 ```
 
