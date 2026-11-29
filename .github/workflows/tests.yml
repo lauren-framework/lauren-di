@@ -29,9 +29,6 @@ jobs:
     name: tests - py${{ matrix.python }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # 3.15 is a pre-release interpreter: its leg reports a result but cannot block a
-    # merge, so an alpha-only breakage is visible without holding up 3.10-3.14.
-    continue-on-error: ${{ matrix.python == '3.15' }}
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +39,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           enable-cache: true
           cache-dependency-glob: pyproject.toml
       # `nox -s tests` alone expands to every supported interpreter, so a matrix job
@@ -62,7 +59,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           enable-cache: true
           cache-dependency-glob: pyproject.toml
       # `nox -s examples` installs each host's pinned requirements from
@@ -85,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           enable-cache: true
           cache-dependency-glob: pyproject.toml
       # `nox -s typing` runs `mypy --strict` and `ty` over the package and the
@@ -104,7 +101,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           enable-cache: true
           cache-dependency-glob: pyproject.toml
       # The threshold is [tool.coverage.report] fail_under in pyproject.toml. The
@@ -132,7 +129,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           enable-cache: true
           cache-dependency-glob: pyproject.toml
       # Builds into a clean dist/, runs `twine check --strict`, and opens both
@@ -157,7 +154,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
-          python-version: "3.14"
+          python-version: "3.15"
           enable-cache: true
           cache-dependency-glob: pyproject.toml
       # The suite expects the checkout at `<workspace>/../lauren-framework`,

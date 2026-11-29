@@ -98,7 +98,7 @@ no module-graph compiler. It is built on these ideas:
 
 ## Requirements
 
-- Python 3.10 or newer (3.10 &ndash; 3.15 are tested; 3.15 is a pre-release, so that support is provisional).
+- Python 3.10 or newer (3.10 &ndash; 3.15 are tested).
 - No runtime dependencies.
 
 ## Installation

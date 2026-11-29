@@ -100,15 +100,10 @@ PRDS_EVIDENCE_RUN_ALL = PRDS_EVIDENCE_DIR / "run_all.py"
 #: so the three declarations cannot drift apart again (baseline B-5/B-16).
 SUPPORTED_PYTHONS = ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
 
-#: Interpreters that are supported provisionally because no final release exists
-#: yet. They run in the matrix, but ``tests.yml`` marks their leg
-#: ``continue-on-error`` and none of them can be ``PRIMARY_PYTHON``.
-PRERELEASE_PYTHONS = ["3.15"]
-
-#: Default interpreter for single-version sessions: the newest *released* supported one.
+#: Default interpreter for single-version sessions: the newest supported one.
 #: Every ``python-version`` pin outside the matrix in ``.github/workflows/``
 #: must equal this, which the contract test also enforces.
-PRIMARY_PYTHON = "3.14"
+PRIMARY_PYTHON = "3.15"
 
 #: The reference checkout the parity matrix measures (PRD 08 §5.9, MC-32).
 #: ``tests/parity/conftest.py`` resolves the same path and refuses a ``lauren``
