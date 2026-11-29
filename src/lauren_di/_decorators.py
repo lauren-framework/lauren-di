@@ -24,7 +24,7 @@ from ._container import (
     _get_injectable_meta,
 )
 from ._errors import DecoratorUsageError, LifecycleConfigError
-from .types import Scope
+from .types import DEFAULT_LADDER, ScopeLike
 
 __all__ = [
     "INJECTABLE_META",
@@ -49,7 +49,7 @@ _T = TypeVar("_T")
 
 def injectable(
     *args: Any,
-    scope: Scope = Scope.SINGLETON,
+    scope: ScopeLike | None = None,
     provides: list[type] | tuple[type, ...] | None = None,
     multi: bool = False,
 ) -> Callable[[_T], _T]:
@@ -68,6 +68,12 @@ def injectable(
         @injectable(scope=Scope.SINGLETON)
         def make_pool(settings: Settings) -> Pool:
             return Pool(settings.dsn)
+
+    ``scope`` is stored **unexamined**: no container, and so no ladder, exists at
+    decoration time, which is what lets a library decorate with a scope type the
+    application has never heard of. ``register()`` resolves it against the
+    container's ladder (PRD 16 §5.4); omitted, it is that ladder's default level
+    (``Scope.SINGLETON`` on the default ladder).
 
     ``provides`` binds extra tokens to the same provider (typically
     runtime-checkable protocols), and ``multi=True`` lets several providers
@@ -90,7 +96,8 @@ def injectable(
 
     def decorator(target: _T) -> _T:
         meta = InjectableMeta(
-            scope=scope,
+            scope=DEFAULT_LADDER.default if scope is None else scope,
+            scope_defaulted=scope is None,
             provides=tuple(provides or ()),
             multi=multi,
         )

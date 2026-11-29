@@ -315,7 +315,7 @@ def test_t09_12_the_library_imports_no_framework() -> None:
     assert completed.returncode == 0, completed.stderr
     frameworks, exported = completed.stdout.split()
     assert frameworks == "[]", f"importing lauren_di imported {frameworks}"
-    assert exported == "38"
+    assert exported == "42"
 
     roots: set[str] = set()
     for path in sorted((ROOT / "src" / "lauren_di").rglob("*.py")):
@@ -458,14 +458,14 @@ def test_t09_17_a_closed_scope_refuses_further_resolution() -> None:
 
 
 def test_t09_18_the_public_surface_is_unchanged() -> None:
-    """T09-18 / G10: exactly 38 names, none host-specific (PRD 01 §5.3)."""
+    """T09-18 / G10: exactly 42 names, none host-specific (PRD 01 §5.3)."""
     # The names the package *publishes*, taken from the module attribute rather
     # than from a second spelling of the import: ``lauren_di`` is already
     # imported by name above, and importing a module both ways is the same
     # surface stated twice.
     from lauren_di import __all__ as exported
 
-    assert len(exported) == 38, f"the public surface is {len(exported)} names, not 38"
+    assert len(exported) == 42, f"the public surface is {len(exported)} names, not 42"
     assert len(set(exported)) == len(exported)
     host_specific = {
         "Flask",

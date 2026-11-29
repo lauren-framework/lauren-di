@@ -215,10 +215,10 @@ container-scoped singleton, and `await scope.resolve(...)` through a request-sco
 ### 5.3 Exported symbols
 
 `lauren_di.__all__` is exactly the documented public surface in this section plus the error leaves
-from PRD 05 and PRD 07 — 38 names, no more, no less. It is derived from three places, not from this
+from PRD 05 and PRD 07 and the scope protocol of PRD 16 — 42 names, no more, no less. It is derived from three places, not from this
 document alone:
 
-1. every `Symbol` row in the §5.3.1–§5.3.5 tables below — 25 names (§5.3.3's second table lists
+1. every `Symbol` row in the §5.3.1–§5.3.5 tables below — 29 names (§5.3.3's second table lists
    *members*, not exports, and §5.3.5 tabulates `DIError` only);
 2. the 12 leaves of PRD 05 §5.6.1's `DIError` hierarchy;
 3. `OverrideError`, the one new leaf in PRD 07 §7 (absent from the §5.6.1 hierarchy; it appears in
@@ -231,7 +231,7 @@ document alone:
 
 | Symbol | Kind | Signature | Stability | Specified in |
 |--------|------|-----------|-----------|--------------|
-| `injectable` | decorator factory | `injectable(*args: Any, scope: Scope = Scope.SINGLETON, provides: Sequence[type] \| None = None, multi: bool = False) -> Callable[[T], T]` | Stable | 02 |
+| `injectable` | decorator factory | `injectable(*args: Any, scope: ScopeLike \| None = None, provides: Sequence[type] \| None = None, multi: bool = False) -> Callable[[T], T]` | Stable | 02 |
 | `post_construct` | method decorator | `post_construct(fn: F) -> F` | Stable | 03 |
 | `pre_destruct` | method decorator | `pre_destruct(fn: F) -> F` | Stable | 03 |
 | `Depends` | declaration marker | `Depends[T] is T` — a spelling-only alias; no marker object and no `Annotated` wrapper is created (D-25). A runtime spelling only: `x: Depends[T]` is not a type expression, so §5.5 states what a typed codebase writes instead | Stable | 04 |
@@ -247,12 +247,12 @@ reference implementation behaves identically (`_reject_bare_usage` in `lauren/de
 | Symbol | Kind | Signature | Stability | Specified in |
 |--------|------|-----------|-----------|--------------|
 | `Token` | class | `Token(name: str, *, unique: bool = True)`; props `.name: str`, `.unique: bool` | Stable | 04 |
-| `InjectableMeta` | dataclass | `InjectableMeta(scope: Scope = Scope.SINGLETON, provides: tuple[type, ...] = (), multi: bool = False)` | Stable | 02 |
+| `InjectableMeta` | dataclass | `InjectableMeta(scope: ScopeLike = Scope.SINGLETON, provides: tuple[type, ...] = (), multi: bool = False, scope_defaulted: bool = False)` | Stable | 02 |
 | `injectable_meta` | helper | `injectable_meta(target: Any) -> InjectableMeta \| None` | Provisional | 02 |
 | `Provider` | dataclass (read-only by convention) | `Provider(cls, scope, provides, multi, deps, post_construct=None, pre_destruct=None, owning_module=None, factory=None, field_deps=(), is_function_provider=False, is_generator_provider=False, provider_kind=None, alias_target=None, optional_dep_names=frozenset(), positional_arg_names=(), post_construct_hooks=(), pre_destruct_hooks=())` | Provisional field set; names stable | 02 |
 | `Owner` | type alias | `Owner: TypeAlias = type \| None` — the module class that declared a row, or `None` for a global row | Stable | 06 |
 | `Grant` | type alias | `Grant: TypeAlias = Any \| tuple[Any, type]` — one visible-set entry: a token (all rows bound to it) or a `(token, owner)` row address | Stable | 06 |
-| `CustomProvider` | frozen dataclass | `CustomProvider(provide, kind, value=None, use_class=None, factory=None, inject=(), existing=None, scope=Scope.SINGLETON, multi=False, name="")` | Provisional | 04 |
+| `CustomProvider` | frozen dataclass | `CustomProvider(provide, kind, value=None, use_class=None, factory=None, inject=(), existing=None, scope=Scope.SINGLETON, multi=False, name="", scope_defaulted=False)` | Provisional | 04 |
 | `OverridePlan` | class | `OverridePlan(providers: Mapping[Any, ProviderOverride] \| None = None)` | Provisional | 07 |
 | `ProviderOverride` | frozen dataclass | `ProviderOverride(token, kind, value=None, values=(), use_class=None, factory=None, injects=(), existing=None, scope=None, optional=False)` | Provisional | 07 |
 | `building_with` | context manager | `building_with(plan: OverridePlan) -> Iterator[None]` | Provisional | 07 |
@@ -266,9 +266,13 @@ in PRD 02 §5.4 with the rest of the record.
 
 | Symbol | Kind | Signature | Stability | Specified in |
 |--------|------|-----------|-----------|--------------|
-| `DIContainer` | class | `DIContainer(*, overrides: OverridePlan \| None = None, strict_request_scope: bool = False, value_tokens: Iterable[Any] = (), field_predicate: Callable[[str, Any], bool] \| None = None, max_scope_depth: int \| None = None)` | Stable | 02, 08, 15 |
-| `Scope` | `IntEnum` | `Scope.TRANSIENT = 0`, `Scope.REQUEST = 1`, `Scope.SINGLETON = 2`; `.label: str` | Stable | 03 |
-| `ResolutionScope` | class | `async with container.scope(*, values: Mapping[Any, Any] \| None = None, max_depth: int \| None = None) as scope`; `await scope.resolve(token)`, `.values`, `.parent`, `.depth`, `scope.scope(...)`, `.child_scopes()`, `await scope.close()` | Provisional | 03, 15 |
+| `DIContainer` | class | `DIContainer(*, overrides: OverridePlan \| None = None, strict_request_scope: bool = False, value_tokens: Iterable[Any] = (), field_predicate: Callable[[str, Any], bool] \| None = None, max_scope_depth: int \| None = None, scopes: ScopeSet \| None = None)` | Stable | 02, 08, 15, 16 |
+| `Scope` | `IntEnum` | `Scope.TRANSIENT = 0`, `Scope.REQUEST = 1`, `Scope.SINGLETON = 2`; `.name: str`, `.rank: int`, `.carrier: Carrier`; `.label: str` (deprecated alias of `.name`) | Stable | 03, 16 |
+| `Carrier` | `Enum` | `Carrier.CONTAINER`, `Carrier.NODE`, `Carrier.NONE` — where a level's instances live | Provisional | 16 |
+| `ScopeLike` | `Protocol` (`runtime_checkable`) | read-only `name: str`, `rank: int`, `carrier: Carrier` — exactly three attributes (D-84) | Provisional | 16 |
+| `ScopeDef` | frozen dataclass | `ScopeDef(name: str, rank: int, carrier: Carrier)` | Provisional | 16 |
+| `ScopeSet` | class | `ScopeSet(*levels: ScopeLike \| ScopeSet, default: ScopeLike \| str \| None = None, aliases: Mapping[object, ScopeLike \| str] \| None = None)`; `ScopeSet.from_enum(enum_type, carriers, *, default=None)`; `ladder[name]`, `.resolve(scope)`, `.default`, `.default_node`; `lauren_di.types.DEFAULT_LADDER` is the ladder `DIContainer()` uses | Provisional | 16 |
+| `ResolutionScope` | class | `async with container.scope(*, level: object \| None = None, values: Mapping[Any, Any] \| None = None, max_depth: int \| None = None) as scope`; `await scope.resolve(token)`, `.values`, `.parent`, `.depth`, `.level`, `scope.scope(...)`, `.child_scopes()`, `await scope.close()` | Provisional | 03, 15, 16 |
 
 `DIContainer` methods (all specified across PRDs 02–07):
 
@@ -277,8 +281,8 @@ in PRD 02 §5.4 with the rest of the record.
 | `register` | `register(target: type \| Callable[..., Any], *, owning_module: type \| None = None) -> Provider` | 02 |
 | `register_value` | `register_value(token: Any, value: Any, *, owning_module: type \| None = None, multi: bool = False) -> Provider` | 04 |
 | `register_instance` | `register_instance(token: Any, instance: Any, *, owning_module: type \| None = None) -> Provider` | 03 |
-| `register_class` | `register_class(token: Any, cls: type, *, owning_module: type \| None = None, scope: Scope = Scope.SINGLETON, multi: bool = False) -> Provider` | 04 |
-| `register_factory` | `register_factory(token: Any, factory: Callable[..., Any], *, inject: tuple[Any, ...] = (), scope: Scope = Scope.SINGLETON, owning_module: type \| None = None, multi: bool = False) -> Provider` | 04 |
+| `register_class` | `register_class(token: Any, cls: type, *, owning_module: type \| None = None, scope: ScopeLike \| None = None, multi: bool = False) -> Provider` | 04, 16 |
+| `register_factory` | `register_factory(token: Any, factory: Callable[..., Any], *, inject: tuple[Any, ...] = (), scope: ScopeLike \| None = None, owning_module: type \| None = None, multi: bool = False) -> Provider` | 04 |
 | `register_alias` | `register_alias(token: Any, existing: Any, *, owning_module: type \| None = None) -> Provider` | 04 |
 | `register_custom` | `register_custom(custom: CustomProvider, *, owning_module: type \| None = None) -> Provider` | 04 |
 | `compile` | `compile() -> None` | 05 |
@@ -289,7 +293,7 @@ in PRD 02 §5.4 with the rest of the record.
 | `instance_index` | `instance_index() -> Mapping[Any, Provider]` | 03 |
 | `applied_overrides` | `applied_overrides() -> frozenset[Any]` | 07 |
 | `resolve` | `async resolve(token: Any, *, request_cache: dict[Any, Any] \| None = None, values: Mapping[Any, Any] \| None = None, owning_module: type \| None = None) -> Any` | 02 |
-| `scope` | `scope(*, values: Mapping[Any, Any] \| None = None, max_depth: int \| None = None) -> ResolutionScope` | 03 |
+| `scope` | `scope(*, level: object \| None = None, values: Mapping[Any, Any] \| None = None, max_depth: int \| None = None) -> ResolutionScope` | 03, 16 |
 | `startup` | `async startup() -> None` | 03 |
 | `shutdown` | `async shutdown() -> tuple[DestructError, ...]` | 03 |
 | `adopt_lifecycle` | `adopt_lifecycle(instance: Any) -> None` | 03 |

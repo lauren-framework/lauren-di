@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ._errors import OverrideError
-from .types import Scope
+from .types import ScopeLike
 
 #: The override kinds a :class:`ProviderOverride` can carry.
 OVERRIDE_KINDS: frozenset[str] = frozenset({"value", "values", "class", "factory", "existing"})
@@ -49,7 +49,7 @@ class ProviderOverride:
     factory: Callable[..., Any] | None = None
     injects: tuple[Any, ...] = ()
     existing: Any = None
-    scope: Scope | None = None
+    scope: ScopeLike | None = None
     optional: bool = False
     #: What the override replaces, for error messages ("provider", "guard", …).
     role: str = "provider"

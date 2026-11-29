@@ -113,6 +113,7 @@ from ._errors import (
     DuplicateBindingError,
     InvalidProviderError,
     LifecycleConfigError,
+    LifecycleViolationError,
     MetadataInheritanceError,
     MissingProviderError,
     OverrideError,
@@ -123,7 +124,7 @@ from ._overrides import OverridePlan, ProviderOverride, active_override_plan
 from ._render import _describe
 from ._scope import ResolutionScope
 from ._typing import resolve_type_hints
-from .types import Grant, Scope
+from .types import DEFAULT_LADDER, Carrier, Grant, ScopeLike, ScopeSet
 
 _logger = logging.getLogger("lauren_di")
 
@@ -215,9 +216,12 @@ class InjectableMeta:
     accumulates so ``list[T]`` resolves to all of them.
     """
 
-    scope: Scope = Scope.SINGLETON
+    scope: ScopeLike = DEFAULT_LADDER.default
     provides: tuple[type, ...] = ()
     multi: bool = False
+    #: ``True`` when the declaration named no scope, so a container resolves the
+    #: *ladder's* default rather than the default ladder's (PRD 16 §5.4).
+    scope_defaulted: bool = False
 
 
 @dataclass
@@ -245,7 +249,8 @@ class Provider:
     """
 
     cls: type
-    scope: Scope
+    #: Always a canonical level of the owning container's ladder (PRD 16 §5.4).
+    scope: ScopeLike
     provides: tuple[type, ...]
     multi: bool
     deps: tuple[tuple[str, Any], ...]
@@ -348,6 +353,7 @@ class DIContainer:
         value_tokens: Iterable[Any] = (),
         field_predicate: Callable[[str, Any], bool] | None = None,
         max_scope_depth: int | None = None,
+        scopes: ScopeSet | None = None,
     ) -> None:
         if max_scope_depth is not None and max_scope_depth < 1:
             raise LifecycleConfigError(
@@ -355,6 +361,23 @@ class DIContainer:
                 detail={"max_depth": max_scope_depth, "reason": "invalid_max_depth"},
             )
         self._max_scope_depth = max_scope_depth
+        #: The one ordering this container trusts, frozen here (PRD 16 §5.4, D-74).
+        #: ``None`` is the default ladder, i.e. today's behaviour.
+        if scopes is None:
+            self._ladder: ScopeSet = DEFAULT_LADDER
+        elif isinstance(scopes, ScopeSet):
+            self._ladder = scopes
+        else:
+            raise LifecycleConfigError(
+                "scopes= takes one ScopeSet: a container has exactly one ladder "
+                f"(got {type(scopes).__name__})",
+                detail={
+                    "reason": "invalid_ladder",
+                    "problem": "scopes is not a ScopeSet",
+                    "ranks": [],
+                    "names": [],
+                },
+            )
         self._providers: dict[type, Provider] = {}
         # Token -> list of providers (for protocols / multi-bindings)
         self._token_bindings: dict[type, list[Provider]] = {}
@@ -391,9 +414,10 @@ class DIContainer:
         )
         #: token -> provider rows built from an override, once applied.
         self._override_rows: dict[Any, list[Provider]] = {}
-        #: ``DIContainer(strict_request_scope=True)``: resolving a
-        #: ``Scope.REQUEST`` provider outside any open scope raises instead of
-        #: falling back to an untracked transient.
+        #: ``DIContainer(strict_request_scope=True)``: resolving a provider whose
+        #: level lives on a scope node (``Carrier.NODE``; ``request`` on the
+        #: default ladder) outside any open scope raises instead of falling back
+        #: to an untracked transient.
         self._strict_request_scope = strict_request_scope
         #: Request-scoped providers already warned about (lax mode warns once each).
         self._unscoped_warned: set[Any] = set()
@@ -410,6 +434,40 @@ class DIContainer:
         #: embedder declare extra class-body fields as DI fields (D-33).
         #: ``None`` keeps lauren_di's own structural rule.
         self._field_predicate: Callable[[str, Any], bool] | None = field_predicate
+
+    # -- The ladder (PRD 16) -----------------------------------------------
+
+    @property
+    def scopes(self) -> ScopeSet:
+        """The ladder this container validates every scope against."""
+        return self._ladder
+
+    def _canonical_scope(self, scope: object | None) -> ScopeLike:
+        """Resolve a registration's ``scope=`` to this ladder's own level.
+
+        ``None`` is "the caller named no scope": the ladder's default. Anything
+        else must resolve (a level, an alias, a name or an equal ``(name, rank)``)
+        or the registration is refused with ``unknown_scope`` (D-74), never
+        degraded to an uncached transient.
+        """
+        if scope is None:
+            return self._ladder.default
+        return self._ladder.resolve(scope)
+
+    @staticmethod
+    def _custom_scope(custom: CustomProvider) -> ScopeLike | None:
+        """The scope a custom provider *named*, or ``None`` if it took the default."""
+        return None if custom.scope_defaulted else custom.scope
+
+    @staticmethod
+    def _untracked_generator_error(provider: str, scope: ScopeLike) -> LifecycleConfigError:
+        """A generator provider needs a level that tracks its instances."""
+        return LifecycleConfigError(
+            f"Generator function provider {provider!r} cannot use the {scope.name} scope "
+            f"— instances of an untracked ({scope.carrier.value}) scope are not tracked "
+            "for cleanup.",
+            detail={"provider": provider},
+        )
 
     # -- Registration ------------------------------------------------------
 
@@ -434,6 +492,16 @@ class DIContainer:
                 detail={"target": _describe(target), "kind": type(target).__name__},
             )
         meta = _get_injectable_meta(target)
+        # The decorator stored the scope unexamined; the ladder canonicalises it
+        # here, so everything downstream sees only this container's own levels
+        # and a foreign scope is refused instead of leaking (PRD 16 §5.4, D-81).
+        scope = (
+            None
+            if meta is None
+            else self._ladder.default
+            if meta.scope_defaulted
+            else self._ladder.resolve(meta.scope)
+        )
         if self._overrides is not None:
             override = self._overrides.get(target)
             if override is not None:
@@ -441,11 +509,11 @@ class DIContainer:
                     target,
                     override,
                     owning_module=owning_module,
-                    target_scope=meta.scope if meta is not None else Scope.SINGLETON,
+                    target_scope=scope if scope is not None else self._ladder.container_level,
                     provides=tuple(meta.provides) if meta is not None else (),
                     multi=meta.multi if meta is not None else False,
                 )
-        if meta is None:
+        if meta is None or scope is None:
             raise MissingProviderError(
                 f"{_describe(target)} is not marked @injectable",
                 detail={"token": _describe(target)},
@@ -460,15 +528,11 @@ class DIContainer:
                 raise self._duplicate_error(target)
             deps = _inspect_callable_deps(target, is_class_init=False)
             _is_gen = inspect.isgeneratorfunction(target) or inspect.isasyncgenfunction(target)
-            if _is_gen and meta.scope == Scope.TRANSIENT:
-                raise LifecycleConfigError(
-                    f"Generator function provider {_describe(target)!r} cannot use "
-                    "Scope.TRANSIENT — transient instances are not tracked for cleanup.",
-                    detail={"provider": _describe(target)},
-                )
+            if _is_gen and scope.carrier is Carrier.NONE:
+                raise self._untracked_generator_error(_describe(target), scope)
             provider = Provider(
                 cls=token,
-                scope=meta.scope,
+                scope=scope,
                 provides=tuple(meta.provides),
                 multi=meta.multi,
                 deps=tuple(deps),
@@ -512,7 +576,7 @@ class DIContainer:
         pre = _find_lifecycle_hooks(cls, "__lauren_di_pre_destruct__", subclass_first=True)
         provider = Provider(
             cls=cls,
-            scope=meta.scope,
+            scope=scope,
             provides=tuple(meta.provides),
             multi=meta.multi,
             deps=tuple(deps),
@@ -570,7 +634,7 @@ class DIContainer:
         override: ProviderOverride,
         *,
         owning_module: type | None,
-        target_scope: Scope,
+        target_scope: ScopeLike,
         provides: tuple[Any, ...],
         multi: bool,
     ) -> Provider:
@@ -601,14 +665,15 @@ class DIContainer:
         # ``scope=`` may narrow the target's lifetime, never widen it (OV-12):
         # a replacement that outlives what consumers were validated against
         # would reintroduce the very scope violation compile() refuses.
-        if override.scope is not None and override.scope > target_scope:
+        override_scope = None if override.scope is None else self._ladder.resolve(override.scope)
+        if override_scope is not None and override_scope.rank > target_scope.rank:
             raise OverrideError(
                 f"cannot override {override.kind} {_describe(token)}: scope_widen",
                 detail={
                     "token": _describe(token),
                     "kind": override.kind,
                     "reason": "scope_widen",
-                    "hint": f"{target_scope.label} cannot be widened to {override.scope.label}",
+                    "hint": f"{target_scope.name} cannot be widened to {override_scope.name}",
                 },
             )
         if override.kind == "values":
@@ -640,7 +705,7 @@ class DIContainer:
                     token,
                     override,
                     owning_module=owning_module,
-                    scope=override.scope if override.scope is not None else target_scope,
+                    scope=override_scope if override_scope is not None else target_scope,
                     provides=provides,
                     multi=multi,
                 )
@@ -650,10 +715,10 @@ class DIContainer:
             self._providers[token] = row
             self._token_bindings.setdefault(token, []).append(row)
             # A ready-made value needs no factory run, so seed the cache the
-            # resolver would otherwise populate. Only a SINGLETON row may be
-            # seeded container-wide: a REQUEST row belongs to one scope's cache
-            # and a TRANSIENT row is never tracked (OV-11, OV-14).
-            if row.provider_kind == "value" and row.scope is Scope.SINGLETON:
+            # resolver would otherwise populate. Only a container-carried row may
+            # be seeded container-wide: a node-carried row belongs to one scope's
+            # cache and an untracked row is never stored (OV-11, OV-14).
+            if row.provider_kind == "value" and row.scope.carrier is Carrier.CONTAINER:
                 key: Any = id(row) if row.multi else token
                 self._singletons[key] = row.factory() if row.factory is not None else None
                 self._singletons_initialized.add(key)
@@ -669,7 +734,7 @@ class DIContainer:
         owning_module: type | None,
         provides: tuple[Any, ...],
         multi: bool,
-        scope: Scope = Scope.SINGLETON,
+        scope: ScopeLike,
     ) -> Provider:
         def _value_factory() -> Any:
             return value
@@ -692,7 +757,7 @@ class DIContainer:
         override: ProviderOverride,
         *,
         owning_module: type | None,
-        scope: Scope,
+        scope: ScopeLike,
         provides: tuple[Any, ...],
         multi: bool,
     ) -> Provider:
@@ -806,7 +871,7 @@ class DIContainer:
         cache_key: Any = token
         provider = Provider(
             cls=cache_key,
-            scope=Scope.SINGLETON,
+            scope=self._ladder.container_level,
             provides=(),
             multi=multi,
             deps=(),
@@ -850,7 +915,7 @@ class DIContainer:
                     token,
                     override,
                     owning_module=owning_module,
-                    target_scope=Scope.SINGLETON,
+                    target_scope=self._ladder.container_level,
                     provides=(),
                     multi=False,
                 )
@@ -890,7 +955,7 @@ class DIContainer:
         cls: type,
         *,
         owning_module: type | None = None,
-        scope: Scope = Scope.SINGLETON,
+        scope: ScopeLike | None = None,
         multi: bool = False,
     ) -> Provider:
         """Register ``cls`` under ``token`` (NestJS ``useClass``).
@@ -906,6 +971,7 @@ class DIContainer:
         a target they're only re-binding under another token.
         """
         self._validate_owning_module(owning_module, token)
+        scope = self._canonical_scope(scope)
         # Runtime guard: the annotation says ``type``, but ``register_class`` is
         # reachable from untyped code and the error below names the offender far
         # better than the ``AttributeError`` that would otherwise escape.
@@ -954,7 +1020,7 @@ class DIContainer:
         factory: Callable[..., Any],
         *,
         inject: tuple[Any, ...] = (),
-        scope: Scope = Scope.SINGLETON,
+        scope: ScopeLike | None = None,
         owning_module: type | None = None,
         multi: bool = False,
     ) -> Provider:
@@ -973,6 +1039,7 @@ class DIContainer:
         own signature and resolves by *parameter type annotation*.
         """
         self._validate_owning_module(owning_module, token)
+        scope = self._canonical_scope(scope)
         if token in self._providers and not multi:
             raise self._duplicate_error(token)
         # A factory may be a generator function, in which case ``yield`` is the
@@ -984,12 +1051,8 @@ class DIContainer:
         # generator itself was handed to consumers as the dependency, and its
         # ``finally`` never ran.
         _is_gen = inspect.isgeneratorfunction(factory) or inspect.isasyncgenfunction(factory)
-        if _is_gen and scope == Scope.TRANSIENT:
-            raise LifecycleConfigError(
-                f"Generator function provider {_describe(factory)!r} cannot use "
-                "Scope.TRANSIENT \u2014 transient instances are not tracked for cleanup.",
-                detail={"provider": _describe(factory)},
-            )
+        if _is_gen and scope.carrier is Carrier.NONE:
+            raise self._untracked_generator_error(_describe(factory), scope)
         # Build synthetic param names so the existing kwargs-based
         # resolver code path keeps working. Optional positions are
         # tracked separately so the resolver can fall back to ``None``.
@@ -1041,7 +1104,8 @@ class DIContainer:
             raise self._duplicate_error(token)
         provider = Provider(
             cls=token,
-            scope=Scope.SINGLETON,  # placeholder; validation stamps the terminal scope (D-27)
+            # placeholder; validation stamps the terminal scope (D-27)
+            scope=self._ladder.container_level,
             provides=(),
             multi=False,
             deps=(),
@@ -1072,9 +1136,9 @@ class DIContainer:
                     custom.provide,
                     override,
                     owning_module=owning_module,
-                    target_scope=custom.scope
+                    target_scope=self._canonical_scope(self._custom_scope(custom))
                     if custom.kind in ("class", "factory")
-                    else Scope.SINGLETON,
+                    else self._ladder.container_level,
                     provides=(),
                     multi=custom.multi,
                 )
@@ -1091,7 +1155,7 @@ class DIContainer:
                 custom.provide,
                 custom.use_class,
                 owning_module=owning_module,
-                scope=custom.scope,
+                scope=self._custom_scope(custom),
                 multi=custom.multi,
             )
         if custom.kind == "factory":
@@ -1100,7 +1164,7 @@ class DIContainer:
                 custom.provide,
                 custom.factory,
                 inject=custom.inject,
-                scope=custom.scope,
+                scope=self._custom_scope(custom),
                 owning_module=owning_module,
                 multi=custom.multi,
             )
@@ -1365,7 +1429,7 @@ class DIContainer:
         """
         self.compile()
         for provider in list(self._registered.values()):
-            if provider.scope is Scope.SINGLETON and provider.provider_kind != "existing":
+            if provider.scope.carrier is Carrier.CONTAINER and provider.provider_kind != "existing":
                 await self._instantiate(provider, None, {})
 
     async def shutdown(self) -> tuple[DestructError, ...]:
@@ -1402,13 +1466,63 @@ class DIContainer:
         self._singletons_initialized.clear()
         return tuple(errors)
 
+    def _open_level(self, level: object | None, parent: ScopeLike | None) -> ScopeLike:
+        """Decide which level a scope node opens at (PRD 16 §5.6, D-83).
+
+        ``level`` omitted: the ladder's narrowest ``Carrier.NODE`` level at a
+        root, the **parent's own level** at a child. Explicit: it must resolve to
+        a node level (``level_not_node`` otherwise), and below a parent it must
+        be strictly narrower (``level_order``). Checked before anything is built.
+        """
+        if level is None:
+            if parent is not None:
+                return parent
+            node = self._ladder.default_node
+            if node is None:
+                raise LifecycleConfigError(
+                    "this container's ladder has no Carrier.NODE level, so no scope can be opened",
+                    detail={
+                        "reason": "level_not_node",
+                        "level": None,
+                        "carrier": None,
+                        "known": list(self._ladder.names),
+                    },
+                )
+            return node
+        resolved = self._ladder.resolve(level)
+        if resolved.carrier is not Carrier.NODE:
+            raise LifecycleConfigError(
+                f"level {resolved.name!r} is carried by the {resolved.carrier.value}, "
+                "not by a scope node, so a scope cannot be opened at it",
+                detail={
+                    "reason": "level_not_node",
+                    "level": resolved.name,
+                    "carrier": resolved.carrier.value,
+                },
+            )
+        if parent is not None and resolved.rank >= parent.rank:
+            raise LifecycleConfigError(
+                f"level {resolved.name!r} is not narrower than its parent {parent.name!r}",
+                detail={
+                    "reason": "level_order",
+                    "parent_level": parent.name,
+                    "level": resolved.name,
+                },
+            )
+        return resolved
+
     def scope(
         self,
         *,
+        level: object | None = None,
         values: Mapping[Any, Any] | None = None,
         max_depth: int | None = None,
     ) -> ResolutionScope:
         """Open an explicit resolution scope owning its own request cache.
+
+        ``level`` names the ladder level the node opens at (a name, a level or an
+        alias); it must be a ``Carrier.NODE`` level. Omitted, it is the ladder's
+        narrowest node level, ``request`` on the default ladder (PRD 16 §5.6).
 
         The returned :class:`ResolutionScope` is itself an async context manager
         of itself -- ``__aenter__`` returns it and ``__aexit__`` closes it -- so
@@ -1432,7 +1546,9 @@ class DIContainer:
                 f"max_depth must be at least 1, not {max_depth!r}",
                 detail={"max_depth": max_depth, "reason": "invalid_max_depth"},
             )
-        return ResolutionScope(self, values=values, max_depth=limit)
+        return ResolutionScope(
+            self, level=self._open_level(level, None), values=values, max_depth=limit
+        )
 
     def _alias_terminal(self, provider: Provider) -> Provider | None:
         """The provider a consumer edge through ``provider`` actually acquires.
@@ -1487,7 +1603,7 @@ class DIContainer:
         color: dict[Any, int] = dict.fromkeys(self._providers, WHITE)
         stack: list[Any] = []
 
-        def _check_scope(chosen: Provider, *, for_scope: Scope, dependent: str) -> None:
+        def _check_scope(chosen: Provider, *, for_scope: ScopeLike, dependent: str) -> None:
             """Enforce the scope-narrowing rule on a single edge.
 
             A wider-scoped consumer must never depend on a narrower-scoped
@@ -1496,11 +1612,11 @@ class DIContainer:
             cache a per-resolution value (``REQUEST`` consumers of a
             ``TRANSIENT`` provider).
 
-            :class:`~lauren_di.Scope` is an ``IntEnum`` whose values are
-            explicitly ordered from narrowest (``TRANSIENT = 0``) to widest
-            (``SINGLETON = 2``). That lets us replace the previous lookup
-            table with a single comparison — a dependent outlives its
-            dependency exactly when ``consumer_scope > dependency_scope``.
+            A ladder orders its levels by ``rank``, narrowest lowest (the
+            default ladder is ``TRANSIENT = 0`` … ``SINGLETON = 2``), so the
+            rule is one comparison — a dependent outlives its dependency exactly
+            when ``consumer.rank > dependency.rank`` (PRD 03 §5.2). Messages name
+            the levels through ``name``, so a scope of any ladder renders.
             """
             # An alias carries no scope of its own, so the edge is judged
             # against the terminal target (D-27, PRD 04 §5.5 rule 2). The chain
@@ -1512,26 +1628,26 @@ class DIContainer:
             # its own error.
             terminal = self._alias_terminal(chosen)
             dependency = chosen if terminal is None else terminal
-            if for_scope > dependency.scope:
+            if for_scope.rank > dependency.scope.rank:
                 through = (
                     "" if dependency is chosen else f" (through alias {_describe(chosen.cls)})"
                 )
                 detail = {
                     "dependent": dependent,
-                    "dependent_scope": for_scope.label,
-                    "dependency_scope": dependency.scope.label,
+                    "dependent_scope": for_scope.name,
+                    "dependency_scope": dependency.scope.name,
                     "dependency": _describe(dependency.cls),
                 }
                 if dependency is not chosen:
                     detail["alias"] = _describe(chosen.cls)
                 raise DIScopeViolationError(
-                    f"{for_scope.label.capitalize()} {dependent} depends on "
-                    f"{dependency.scope.label}-scoped {_describe(dependency.cls)}{through}",
+                    f"{for_scope.name.capitalize()} {dependent} depends on "
+                    f"{dependency.scope.name}-scoped {_describe(dependency.cls)}{through}",
                     detail=detail,
                 )
 
         def resolve_one(
-            token: Any, *, for_scope: Scope, owning_module: type | None, dependent: str
+            token: Any, *, for_scope: ScopeLike, owning_module: type | None, dependent: str
         ) -> list[Provider]:
             """Resolve ``token`` to the list of dep-graph providers it expands to.
 
@@ -2022,19 +2138,25 @@ class DIContainer:
         # Use ``id(provider)`` instead so each binding gets its own slot.
         _singleton_key: Any = id(provider) if provider.multi else provider.cls
 
-        if provider.scope == Scope.SINGLETON:
+        # Dispatch on the level's declared carrier, never on membership in an
+        # enum (PRD 16 §5.5): where an instance lives is a property of the level.
+        carrier = provider.scope.carrier
+        owner: dict[Any, Any] | None = None
+        if carrier is Carrier.CONTAINER:
             if _singleton_key in self._singletons:
                 cached = self._singletons[_singleton_key]
                 return cached.value if isinstance(cached, _GeneratorContextWrapper) else cached
-        elif provider.scope == Scope.REQUEST:
+        elif carrier is Carrier.NODE:
             if request_cache is None:
                 # No request, WebSocket connection or OperationScope is active:
                 # strict mode refuses; lax mode (the 1.x default) falls back to
                 # an untracked transient and warns once per provider.
-                self._unscoped_request_resolution(provider)
+                self._unscoped_node_resolution(provider)
             elif _singleton_key in request_cache:
                 cached = request_cache[_singleton_key]
                 return cached.value if isinstance(cached, _GeneratorContextWrapper) else cached
+            else:
+                owner = self._owning_cache(provider, request_cache)
 
         # Build ``kwargs`` for the factory: function-provider parameters
         # and class-provider __init__ / __new__ parameters are resolved
@@ -2117,10 +2239,10 @@ class DIContainer:
                     result = await result
                 instance = result
 
-        if provider.scope == Scope.SINGLETON:
+        if carrier is Carrier.CONTAINER:
             self._singletons[_singleton_key] = instance
-        elif provider.scope == Scope.REQUEST and request_cache is not None:
-            request_cache[_singleton_key] = instance
+        elif owner is not None:
+            owner[_singleton_key] = instance
 
         # Run @post_construct for every scope. lauren_di has no
         # LifecycleScheduler to defer singletons to, and a singleton is
@@ -2136,24 +2258,56 @@ class DIContainer:
 
         return instance.value if isinstance(instance, _GeneratorContextWrapper) else instance
 
-    def _unscoped_request_resolution(self, provider: Provider) -> None:
-        """Handle a ``Scope.REQUEST`` provider resolved without a request cache."""
+    def _owning_cache(self, provider: Provider, request_cache: dict[Any, Any]) -> dict[Any, Any]:
+        """The cache a new node-carried instance of ``provider`` is written to.
+
+        The node whose level is the provider's declared level owns it, however
+        deep the node that asked (PRD 16 §5.7, Reading B). On a ladder with one
+        node level that is the asking node, which is exactly PRD 15's behaviour.
+        A cache an embedder passed in (a plain ``dict``) owns everything, as it
+        always did; a level that is not open anywhere in the chain is an error,
+        never an uncached transient.
+        """
+        owner_for = getattr(request_cache, "owner_for", None)
+        if owner_for is None:
+            return request_cache
+        found: dict[Any, Any] | None = owner_for(provider.scope)
+        if found is None:
+            open_levels: list[str] = request_cache.open_levels()  # type: ignore[attr-defined]
+            name = _describe(provider.cls)
+            raise LifecycleViolationError(
+                f"{name} is {provider.scope.name}-scoped but no {provider.scope.name} scope "
+                f"is open (open levels: {', '.join(open_levels)})",
+                detail={
+                    "reason": "level_not_open",
+                    "token": name,
+                    "provider_level": provider.scope.name,
+                    "open_levels": open_levels,
+                },
+            )
+        return found
+
+    def _unscoped_node_resolution(self, provider: Provider) -> None:
+        """Handle a node-carried provider resolved without a request cache."""
         token = provider.cls
         name = _describe(token)
+        level = provider.scope.name
         if self._strict_request_scope:
             raise DIScopeViolationError(
-                f"{name} is request-scoped but was resolved outside a request or app.scope(); "
+                f"{name} is {level}-scoped but was resolved outside a {level} or app.scope(); "
                 f"resolve it inside `async with app.scope(...) as scope:` (scope.resolve({name}))",
-                detail={"token": name, "reason": "no_active_scope"},
+                detail={"token": name, "reason": "no_active_scope", "level": level},
             )
         key = id(provider) if provider.multi else token
         if key in self._unscoped_warned:
             return
         self._unscoped_warned.add(key)
         _logger.warning(
-            "%s is request-scoped but was resolved outside a request or `app.scope()`; it will never be "
+            "%s is %s-scoped but was resolved outside a %s or `app.scope()`; it will never be "
             "torn down. Use `app.scope()` or enable `strict_request_scope=True`.",
             name,
+            level,
+            level,
         )
 
     # -- Lifecycle access --------------------------------------------------

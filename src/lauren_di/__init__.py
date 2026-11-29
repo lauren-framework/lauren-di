@@ -70,11 +70,21 @@ from ._errors import (
 )
 from ._overrides import OverridePlan, ProviderOverride, active_override_plan, building_with
 from ._scope import ResolutionScope
-from .types import Depends, Grant, Owner, Scope
+from .types import (
+    Carrier,
+    Depends,
+    Grant,
+    Owner,
+    Scope,
+    ScopeDef,
+    ScopeLike,
+    ScopeSet,
+)
 
 __version__ = "0.1.0"
 
 __all__ = [
+    "Carrier",
     "CircularDependencyError",
     "CustomProvider",
     "DIContainer",
@@ -101,6 +111,9 @@ __all__ = [
     "ProviderOverride",
     "ResolutionScope",
     "Scope",
+    "ScopeDef",
+    "ScopeLike",
+    "ScopeSet",
     "Token",
     "UnresolvableParameterError",
     "active_override_plan",

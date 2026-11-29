@@ -38,6 +38,7 @@ from ._render import _describe
 if TYPE_CHECKING:
     from . import DIContainer, Provider
     from ._custom import Token
+    from .types import ScopeLike
 
 logger = logging.getLogger("lauren_di")
 
@@ -74,11 +75,40 @@ class _ScopeCache(dict[Any, Any]):
     interpreter's stack still resolves (PRD 15 §6.6).
     """
 
-    __slots__ = ("_parent",)
+    __slots__ = ("_level", "_parent")
 
-    def __init__(self, parent: _ScopeCache | None = None) -> None:
+    def __init__(self, parent: _ScopeCache | None = None, level: ScopeLike | None = None) -> None:
         super().__init__()
         self._parent = parent
+        #: The ladder level this node opened at. ``None`` is a bare cache with no
+        #: level of its own, which accepts an instance of any level (an embedder's
+        #: own ``dict`` behaves the same way).
+        self._level = level
+
+    def owner_for(self, level: ScopeLike) -> _ScopeCache | None:
+        """The nearest ancestor-or-self that owns instances of ``level``.
+
+        Reading B (PRD 16 §5.7, D-77): an instance is cached at the node whose
+        level is the level its provider declares, not at whichever node happened
+        to ask. ``None`` means that level is not open anywhere in this chain.
+        The walk is a loop, so a chain deeper than the stack still resolves.
+        """
+        cache: _ScopeCache | None = self
+        while cache is not None:
+            if cache._level is None or cache._level.rank == level.rank:
+                return cache
+            cache = cache._parent
+        return None
+
+    def open_levels(self) -> list[str]:
+        """The names of the levels open in this chain, innermost first."""
+        names: list[str] = []
+        cache: _ScopeCache | None = self
+        while cache is not None:
+            if cache._level is not None:
+                names.append(cache._level.name)
+            cache = cache._parent
+        return names
 
     def __contains__(self, key: Any) -> bool:
         cache: _ScopeCache | None = self
@@ -129,6 +159,7 @@ class ResolutionScope:
         "_container",
         "_depth",
         "_errors",
+        "_level",
         "_max_depth",
         "_origin",
         "_parent",
@@ -143,9 +174,19 @@ class ResolutionScope:
         origin: str = "scope",
         parent: ResolutionScope | None = None,
         max_depth: int | None = None,
+        level: ScopeLike | None = None,
     ) -> None:
         self._container = container
         self._parent = parent
+        #: The ladder level this node opened at (PRD 16 §5.6). Omitted, it is the
+        #: ladder's narrowest node level at a root and the parent's at a child.
+        self._level: ScopeLike = (
+            container._open_level(  # pyright: ignore[reportPrivateUsage]
+                level, None if parent is None else parent._level
+            )
+            if level is None
+            else level
+        )
         self._depth: int = 1 if parent is None else parent._depth + 1
         # Values are a *copy*, taken once at creation: a child sees everything
         # its parent was seeded with, and a later mutation of either mapping is
@@ -154,7 +195,9 @@ class ResolutionScope:
         if values:
             inherited.update(values)
         self._values: dict[Any, Any] = inherited
-        self._cache: _ScopeCache = _ScopeCache(None if parent is None else parent._cache)
+        self._cache: _ScopeCache = _ScopeCache(
+            None if parent is None else parent._cache, self._level
+        )
         # Allocated on the first child, and a flat list of weak references
         # rather than a ``WeakSet``: a host opens one scope per unit of work, so
         # an unused container of children must cost nothing, and a chain of
@@ -197,6 +240,11 @@ class ResolutionScope:
         """How many levels deep this scope sits; a root scope is ``1``."""
         return self._depth
 
+    @property
+    def level(self) -> ScopeLike:
+        """The ladder level this node opened at (PRD 16 §5.6)."""
+        return self._level
+
     # -- lifecycle --------------------------------------------------------
 
     async def __aenter__(self) -> ResolutionScope:
@@ -209,10 +257,16 @@ class ResolutionScope:
     def scope(
         self,
         *,
+        level: object | None = None,
         values: Mapping[Any, Any] | None = None,
         max_depth: int | None = None,
     ) -> ResolutionScope:
         """Open a child scope that reads through to this one.
+
+        ``level`` names the child's ladder level and must be strictly narrower
+        than this scope's (``level_order`` otherwise) and a node level
+        (``level_not_node``); omitted, the child opens at **this scope's own
+        level**, so ``scope.scope().scope()`` nests to any depth (PRD 16 §5.6).
 
         ``values`` are merged over the values this scope already holds, so a
         child sees its ancestors' seeds without repeating them. ``max_depth``
@@ -250,8 +304,12 @@ class ResolutionScope:
                     "reason": "depth_exceeded",
                 },
             )
+        child_level = self._container._open_level(  # pyright: ignore[reportPrivateUsage]
+            level, self._level
+        )
         child = ResolutionScope(
             self._container,
+            level=child_level,
             values=values,
             origin=self._origin,
             parent=self,

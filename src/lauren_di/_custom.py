@@ -38,7 +38,7 @@ from typing import Any
 from ._errors import (
     DecoratorUsageError,
 )
-from .types import Scope
+from .types import DEFAULT_LADDER, ScopeLike
 
 
 def _describe(target: Any) -> str:
@@ -221,8 +221,10 @@ class CustomProvider:
             :class:`OptionalDep`.
         existing: Set when ``kind == "existing"`` — the token whose
             already-resolved instance becomes the bound value.
-        scope: Resolution scope (singleton / request / transient).
-            Defaults to singleton, matching NestJS.
+        scope: Resolution scope: any level the container's ladder resolves
+            (PRD 16 §5.4). Defaults to the ladder's default, which is the
+            singleton level on the default ladder, matching NestJS.
+        scope_defaulted: ``True`` when ``scope`` was not named by the caller.
         multi: When ``True``, the token participates in ``lauren_di``'s
             multi-binding collection so consumers requesting
             ``list[T]`` see this provider alongside others.
@@ -235,9 +237,13 @@ class CustomProvider:
     factory: Callable[..., Any] | None = None
     inject: tuple[Any, ...] = ()
     existing: Any = None
-    scope: Scope = Scope.SINGLETON
+    scope: ScopeLike = DEFAULT_LADDER.default
     multi: bool = False
     name: str = ""  # human-readable label used in errors / logs
+    #: ``True`` when the helper was called without a ``scope=``, so a container
+    #: resolves the *ladder's* default rather than the default ladder's
+    #: (PRD 16 §5.4).
+    scope_defaulted: bool = False
 
     def __post_init__(self) -> None:  # pragma: no cover - defensive guard
         valid = {"value", "class", "factory", "existing"}
@@ -334,7 +340,7 @@ def use_class(
     *,
     provide: Any,
     use: type,
-    scope: Scope = Scope.SINGLETON,
+    scope: ScopeLike | None = None,
     multi: bool = False,
 ) -> CustomProvider:
     """Bind ``provide`` to a class — typically *different* from the token.
@@ -364,7 +370,8 @@ def use_class(
         provide=provide,
         kind="class",
         use_class=use,
-        scope=scope,
+        scope=DEFAULT_LADDER.default if scope is None else scope,
+        scope_defaulted=scope is None,
         multi=multi,
         name="useClass",
     )
@@ -375,7 +382,7 @@ def use_factory(
     provide: Any,
     factory: Callable[..., Any],
     injects: Iterable[Any] = (),
-    scope: Scope = Scope.SINGLETON,
+    scope: ScopeLike | None = None,
     multi: bool = False,
 ) -> CustomProvider:
     """Bind ``provide`` to the result of calling ``factory``.
@@ -407,7 +414,7 @@ def use_factory(
     yielded value is the dependency, and the code after ``yield`` — typically a
     ``finally`` — runs when the owning lifetime ends, which is ``shutdown()``
     for a singleton and scope exit for a request-scoped record. A generator
-    factory cannot be ``Scope.TRANSIENT``: registration raises
+    factory cannot use an untracked level (``Scope.TRANSIENT``): registration raises
     :class:`LifecycleConfigError`, because a transient instance is never
     tracked for cleanup. ``register_factory`` applies the same two rules, so
     the two spellings of a generator provider cannot disagree.
@@ -429,7 +436,8 @@ def use_factory(
         kind="factory",
         factory=factory,
         inject=inject_tuple,
-        scope=scope,
+        scope=DEFAULT_LADDER.default if scope is None else scope,
+        scope_defaulted=scope is None,
         multi=multi,
         name="useFactory",
     )
