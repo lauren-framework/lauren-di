@@ -17,6 +17,7 @@ DIContainer(
     value_tokens: Iterable[Any] = (),
     field_predicate: Callable[[str, Any], bool] | None = None,
     max_scope_depth: int | None = None,
+    scopes: ScopeSet | None = None,
 )
 ```
 
@@ -28,6 +29,11 @@ tokens that are supplied from a scope rather than by a provider.
 `field_predicate` returns `False` for class-body annotations your own layer
 owns, so they are left alone. `max_scope_depth` caps how deep
 `ResolutionScope.scope` may nest (`None`, the default, is unlimited).
+`scopes` is the container's one ladder (`ScopeSet`); omitted, it is the
+default ladder of `Scope`. Every scope a registration names is resolved
+against it and refused with `unknown_scope` when it is not a level, an alias or
+a name of that ladder (PRD 16 §5.4). `scope` opens a node at a named level
+(`level=`); `scopes` is the ladder.
 
 Registration: `register`, `register_class`, `register_instance`,
 `register_value`, `register_factory`, `register_alias`,
@@ -55,6 +61,7 @@ ResolutionScope(
     origin: str = "scope",
     parent: ResolutionScope | None = None,
     max_depth: int | None = None,
+    level: ScopeLike | None = None,
 )
 ```
 
@@ -70,6 +77,14 @@ and the child's cache reads through to its ancestors — a `REQUEST`
 instance created by the parent is reused rather than rebuilt, and only an
 instance the child itself creates is torn down when the child closes
 (PRD 15 §5.3, §5.4).
+
+Every scope is a node of one **level** of the container's ladder
+(`level`; PRD 16 §5.6). An unnamed child opens at its parent's level, so
+`scope.scope().scope()` keeps nesting; `scope.scope(level="job")` names a
+strictly narrower node level, and a level that is not narrower raises
+`level_order`. A node-carried instance is cached at the nearest ancestor-or-self
+whose level is the one its provider declares, so a request-level instance first
+touched inside a job is owned, and torn down, by the request.
 
 Resolving inside a closed scope raises `LifecycleViolationError`
 instead of silently constructing an instance whose teardown will never run.
@@ -93,28 +108,147 @@ asyncio.run(main())
 
 ### Scope
 
-DI scope values, ordered from narrowest to widest lifetime.
+The default ladder: three levels, narrowest to widest lifetime.
+
+`TRANSIENT = 0`, `REQUEST = 1` and `SINGLETON = 2` are unchanged, and a
+member is still an `int`, so `Scope.REQUEST == 1`, ordering and JSON
+round-tripping keep working. It satisfies `ScopeLike` by *having*
+`name` / `rank` / `carrier` (PRD 16 §5.2); nothing is wrapped.
 
 The numeric order is load-bearing: the compiler rejects an edge whose
-consumer scope value is **greater** than its dependency's, because
-that consumer would outlive the instance it received.
+consumer rank is **greater** than its dependency's, because that consumer
+would outlive the instance it received.
 
 >>> Scope.TRANSIENT < Scope.REQUEST < Scope.SINGLETON
 True
 >>> Scope.SINGLETON > Scope.REQUEST   # singleton -> request: rejected
 True
+>>> Scope.REQUEST.name, Scope.REQUEST.rank, Scope.REQUEST.carrier.value
+('request', 1, 'node')
 
-`label` returns the stable lowercase name (`"singleton"`,
-`"request"`, `"transient"`) that messages and logs use, instead of
-the `IntEnum.__str__` formatting, which differs across Python
-versions.
+`name` is the stable lowercase name (`"singleton"`, `"request"`,
+`"transient"`) that messages and logs use, instead of `IntEnum`'s
+version-dependent formatting.
 
 <!-- docs-contract: run -->
 ```python
 from lauren_di import Scope
 
 assert list(Scope) == [Scope.TRANSIENT, Scope.REQUEST, Scope.SINGLETON]
-assert Scope.SINGLETON.label == "singleton"
+assert Scope.SINGLETON.name == "singleton"
+assert Scope.SINGLETON.label == Scope.SINGLETON.name  # `label` is a deprecated alias
+```
+
+### Carrier
+
+Where an instance of a scope lives (PRD 16 §5.5, D-73).
+
+The vocabulary is closed: it is exactly the three outcomes the runtime has,
+so teardown order stays a property the library can test.
+
+<!-- docs-contract: run -->
+```python
+from lauren_di import Carrier, Scope
+
+assert Scope.SINGLETON.carrier is Carrier.CONTAINER
+assert Scope.REQUEST.carrier is Carrier.NODE
+assert Scope.TRANSIENT.carrier is Carrier.NONE
+```
+
+### ScopeLike
+
+The whole contract a scope must satisfy: three read-only attributes.
+
+The shape is pinned (D-84): widening it is a major-version change, and
+`tests/unit/test_scope_protocol.py` names that rule. Rank rises with
+lifetime: the narrowest level has the lowest rank.
+
+<!-- docs-contract: run -->
+```python
+from typing import NamedTuple
+
+from lauren_di import Carrier, Scope, ScopeDef, ScopeLike
+
+
+class Mine(NamedTuple):  # a downstream type: three attributes, no lauren_di base class
+    name: str
+    rank: int
+    carrier: Carrier
+
+
+assert isinstance(Mine("unit", 1, Carrier.NODE), ScopeLike)
+assert isinstance(ScopeDef("job", 2, Carrier.NODE), ScopeLike)
+assert isinstance(Scope.REQUEST, ScopeLike)
+```
+
+### ScopeDef
+
+```text
+ScopeDef(name: str, rank: int, carrier: Carrier)
+```
+
+The ready-made `ScopeLike`: a name, a rank and the owning carrier.
+
+<!-- docs-contract: run -->
+```python
+from lauren_di import Carrier, ScopeDef
+
+job = ScopeDef("job", 2, Carrier.NODE)
+assert (job.name, job.rank, job.carrier) == ("job", 2, Carrier.NODE)
+assert str(job) == "job"
+```
+
+### ScopeSet
+
+```text
+ScopeSet(
+    *levels: ScopeLike | ScopeSet,
+    default: ScopeLike | str | None = None,
+    aliases: Mapping[object, ScopeLike | str] | None = None,
+)
+```
+
+An ordered, validated, frozen ladder of `ScopeLike` levels.
+
+Levels are held narrowest first (ascending rank). Construction validates the
+ladder once (`invalid_ladder`); afterwards the set is immutable, and a
+container built with `scopes=` never consults anything else to decide what
+a scope means (PRD 16 §5.4, §5.11).
+
+`default` names the level a bare `register(X)` gets (the widest
+`Carrier.CONTAINER` level when omitted), and `aliases` maps any hashable
+foreign scope value onto a level, so a library's own scope type and an
+application's ladder need not agree (§5.12).
+
+<!-- docs-contract: run -->
+```python
+import asyncio
+
+from lauren_di import Carrier, DIContainer, ScopeDef, ScopeSet, injectable
+
+ladder = ScopeSet(
+    ScopeDef("transient", 0, Carrier.NONE),
+    ScopeDef("job", 1, Carrier.NODE),
+    ScopeDef("request", 2, Carrier.NODE),
+    ScopeDef("app", 3, Carrier.CONTAINER),
+)
+assert ladder["job"].rank == 1 and ladder.default is ladder["app"]
+
+
+@injectable(scope=ladder["job"])
+class UnitOfWork:
+    pass
+
+
+async def main() -> None:
+    container = DIContainer(scopes=ladder)
+    container.register(UnitOfWork)
+    async with container.scope(level="job") as job:
+        assert job.level is ladder["job"]
+        assert await job.resolve(UnitOfWork) is await job.resolve(UnitOfWork)
+
+
+asyncio.run(main())
 ```
 
 ## Declarations
@@ -124,7 +258,7 @@ assert Scope.SINGLETON.label == "singleton"
 ```text
 injectable(
     *args: Any,
-    scope: Scope = Scope.SINGLETON,
+    scope: ScopeLike | None = None,
     provides: list[type] | tuple[type, ...] | None = None,
     multi: bool = False,
 ) -> Callable[[_T], _T]
@@ -145,6 +279,12 @@ return value is the dependency:
     @injectable(scope=Scope.SINGLETON)
     def make_pool(settings: Settings) -> Pool:
         return Pool(settings.dsn)
+
+`scope` is stored **unexamined**: no container, and so no ladder, exists at
+decoration time, which is what lets a library decorate with a scope type the
+application has never heard of. `register()` resolves it against the
+container's ladder (PRD 16 §5.4); omitted, it is that ladder's default level
+(`Scope.SINGLETON` on the default ladder).
 
 `provides` binds extra tokens to the same provider (typically
 runtime-checkable protocols), and `multi=True` lets several providers
@@ -369,9 +509,10 @@ assert optional.token == "LOGGER"
 
 ```text
 InjectableMeta(
-    scope: Scope = Scope.SINGLETON,
+    scope: ScopeLike = Scope.SINGLETON,
     provides: tuple[type, ...] = (),
     multi: bool = False,
+    scope_defaulted: bool = False,
 )
 ```
 
@@ -396,7 +537,7 @@ assert meta.scope is Scope.TRANSIENT
 ```text
 Provider(
     cls: type,
-    scope: Scope,
+    scope: ScopeLike,
     provides: tuple[type, ...],
     multi: bool,
     deps: tuple[tuple[str, Any], ...],
@@ -463,9 +604,10 @@ CustomProvider(
     factory: Callable[..., Any] | None = None,
     inject: tuple[Any, ...] = (),
     existing: Any = None,
-    scope: Scope = Scope.SINGLETON,
+    scope: ScopeLike = Scope.SINGLETON,
     multi: bool = False,
     name: str = "",
+    scope_defaulted: bool = False,
 )
 ```
 
@@ -498,8 +640,10 @@ Attributes:
         `OptionalDep`.
     existing: Set when `kind == "existing"` — the token whose
         already-resolved instance becomes the bound value.
-    scope: Resolution scope (singleton / request / transient).
-        Defaults to singleton, matching NestJS.
+    scope: Resolution scope: any level the container's ladder resolves
+        (PRD 16 §5.4). Defaults to the ladder's default, which is the
+        singleton level on the default ladder, matching NestJS.
+    scope_defaulted: `True` when `scope` was not named by the caller.
     multi: When `True`, the token participates in `lauren_di`'s
         multi-binding collection so consumers requesting
         `list[T]` see this provider alongside others.
@@ -655,7 +799,7 @@ use_class(
     *,
     provide: Any,
     use: type,
-    scope: Scope = Scope.SINGLETON,
+    scope: ScopeLike | None = None,
     multi: bool = False,
 ) -> CustomProvider
 ```
@@ -697,7 +841,7 @@ use_factory(
     provide: Any,
     factory: Callable[..., Any],
     injects: Iterable[Any] = (),
-    scope: Scope = Scope.SINGLETON,
+    scope: ScopeLike | None = None,
     multi: bool = False,
 ) -> CustomProvider
 ```
@@ -731,7 +875,7 @@ boundary exactly as it is for an `@injectable()` generator provider
 yielded value is the dependency, and the code after `yield` — typically a
 `finally` — runs when the owning lifetime ends, which is `shutdown()`
 for a singleton and scope exit for a request-scoped record. A generator
-factory cannot be `Scope.TRANSIENT`: registration raises
+factory cannot use an untracked level (`Scope.TRANSIENT`): registration raises
 `LifecycleConfigError`, because a transient instance is never
 tracked for cleanup. `register_factory` applies the same two rules, so
 the two spellings of a generator provider cannot disagree.
@@ -812,7 +956,7 @@ ProviderOverride(
     factory: Callable[..., Any] | None = None,
     injects: tuple[Any, ...] = (),
     existing: Any = None,
-    scope: Scope | None = None,
+    scope: ScopeLike | None = None,
     optional: bool = False,
     role: str = "provider",
 )

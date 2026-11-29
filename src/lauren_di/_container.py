@@ -334,6 +334,11 @@ class DIContainer:
     ``field_predicate`` returns ``False`` for class-body annotations your own layer
     owns, so they are left alone. ``max_scope_depth`` caps how deep
     :meth:`ResolutionScope.scope` may nest (``None``, the default, is unlimited).
+    ``scopes`` is the container's one ladder (:class:`ScopeSet`); omitted, it is the
+    default ladder of :class:`Scope`. Every scope a registration names is resolved
+    against it and refused with ``unknown_scope`` when it is not a level, an alias or
+    a name of that ladder (PRD 16 §5.4). :meth:`scope` opens a node at a named level
+    (``level=``); :attr:`scopes` is the ladder.
 
     Registration: ``register``, ``register_class``, ``register_instance``,
     ``register_value``, ``register_factory``, ``register_alias``,

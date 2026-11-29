@@ -24,6 +24,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a 2,000-level chain resolves and closes without touching the interpreter's
   stack.
 
+- **Extensible scopes** (PRD 16, D-71 … D-84). A scope is anything with a `name`, a
+  `rank` and a `carrier` (the `runtime_checkable` protocol `ScopeLike`); `ScopeDef`
+  is the ready-made value object, `ScopeSet` a validated, frozen ladder
+  (`ScopeSet.from_enum(...)` over an enum you already have, `aliases=` mapping a
+  library's own scope type onto a level, `default=`), and `Carrier` says where an
+  instance lives (`CONTAINER`, `NODE` or `NONE`). `DIContainer(scopes=...)` takes the
+  ladder; `scope(level=...)` opens a node at a named level and
+  `ResolutionScope.level` reports it. `Scope` stays the default ladder
+  (`lauren_di.types.DEFAULT_LADDER`) and keeps `TRANSIENT = 0` / `REQUEST = 1` /
+  `SINGLETON = 2`, gaining `name`, `rank` and `carrier`.
+- New `LifecycleConfigError` reasons `invalid_ladder`, `unknown_scope`,
+  `level_order` and `level_not_node`, and `LifecycleViolationError`
+  `level_not_open`.
+- `docs/guides/bring-your-own-scope.md`, `examples/11_custom_scope_ladder.py` and
+  a "Custom levels" section in `docs/guides/scopes.md`; the host-adapter examples
+  open a configured level (`LAUREN_DI_UNIT_LEVEL`, `HostUnit(level=...)`) instead of
+  assuming `request`.
+
 ### Changed
 
 - `ResolutionScope.__aexit__` is annotated `-> Literal[False]` instead of `-> bool`.
@@ -40,6 +58,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`tests_unit` / `tests_integration` with `unit` / `integration` kept as aliases;
   `format` now writes and `format_check` checks). See `AGENTS.md` for the full list and
   the recorded deviations.
+- A scope is resolved against the container's ladder at `register()`, not at
+  decoration: `@injectable(scope=X)` stores `X` unexamined and a scope that is not a
+  level, alias or name of the ladder raises `LifecycleConfigError`
+  (`reason: "unknown_scope"`). Before, a foreign `IntEnum` member was accepted,
+  cached nowhere and torn down never.
+- `Provider.scope`, `InjectableMeta.scope`, `CustomProvider.scope` and
+  `ProviderOverride.scope` are typed `ScopeLike`; `Provider.scope` is always a level
+  of the container's own ladder. `InjectableMeta` and `CustomProvider` gain
+  `scope_defaulted`, so an omitted scope means the *ladder's* default.
+- The runtime dispatches on the declared carrier, not on membership in `Scope`:
+  a node-carried instance is cached at the nearest ancestor-or-self whose level is
+  the one its provider declares (identical to before on the default ladder, which has
+  one node level). `strict_request_scope` applies to every node level and its error
+  names the provider's level.
+- Scope names in `DIScopeViolationError` messages and `detail` come from the ladder's
+  `name`; the message for a generator provider on an untracked level now reads
+  "cannot use the transient scope".
+- `lauren_di.__all__` grows from 38 to 42 names (`Carrier`, `ScopeLike`, `ScopeDef`,
+  `ScopeSet`).
+
+### Deprecated
+
+- `Scope.label`: use `scope.name` (or `str(scope)`); removed in the next major
+  version. It still returns the same string and emits no warning.
+- Testing a scope with `is Scope.X` in your own code: use
+  `scope.carrier is Carrier.CONTAINER`.
+- `max_scope_depth` as the primary way to bound nesting: use `scope(level=...)` and
+  the ladder's order. The cap is not removed; it is the backstop for a valid order
+  repeated too deep.
 
 ### Documentation
 
@@ -50,9 +97,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   defects that motivate it — the enum cannot be subclassed, a foreign scope
   compiles and is then cached nowhere and torn down never, the narrowing rule
   reads a foreign rank as "wider than everything", and the error path raises
-  `AttributeError` — with D-71 … D-78 in the register, D-77 (which node caches a
-  new instance) recorded as open for review. Proposed only: no code in this
-  change.
+  `AttributeError` — with D-71 … D-84 in the register, D-77 (which node caches a
+  new instance) recorded as open for review. Implemented in this release.
 - `docs/guides/scopes.md`'s "Nested scopes" section is rewritten around the
   child-scope semantics and gains "Capping the depth"; both examples execute in
   `nox -s docs_contract`.

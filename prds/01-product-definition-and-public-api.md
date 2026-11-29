@@ -457,6 +457,65 @@ assert Scope.SINGLETON.label == "singleton"
 # singleton → request is a DIScopeViolationError at compile time.
 ```
 
+#### `Carrier` / `ScopeLike` — what a scope is
+
+A scope is anything with three read-only attributes: a `name`, a `rank` (rises with lifetime) and a
+`carrier` saying where its instances live. `Scope` has them, `ScopeDef` has them, and so does any type
+of the application's own, with no lauren-di base class (PRD 16 §5.1).
+
+```python run
+from typing import NamedTuple
+
+from lauren_di import Carrier, Scope, ScopeDef, ScopeLike
+
+
+class Mine(NamedTuple):                 # a downstream scope type
+    name: str
+    rank: int
+    carrier: Carrier
+
+
+assert isinstance(Mine("unit", 1, Carrier.NODE), ScopeLike)
+assert isinstance(ScopeDef("job", 2, Carrier.NODE), ScopeLike)
+assert isinstance(Scope.REQUEST, ScopeLike)
+assert Scope.SINGLETON.carrier is Carrier.CONTAINER and Scope.TRANSIENT.carrier is Carrier.NONE
+```
+
+#### `ScopeDef` / `ScopeSet` — a ladder of your own
+
+A `ScopeSet` is an ordered, validated ladder; `DIContainer(scopes=...)` takes it, `scope(level=...)` opens
+a node at a named level, and the narrowing rule is the same comparison on `rank` (PRD 16 §5.3, §5.6).
+
+```python run
+import asyncio
+
+from lauren_di import Carrier, DIContainer, ScopeDef, ScopeSet, injectable
+
+AppScopes = ScopeSet(
+    ScopeDef("transient", 0, Carrier.NONE),
+    ScopeDef("job", 1, Carrier.NODE),
+    ScopeDef("request", 2, Carrier.NODE),
+    ScopeDef("app", 3, Carrier.CONTAINER),
+)
+
+
+@injectable(scope=AppScopes["request"])
+class Session:
+    pass
+
+
+async def main() -> None:
+    container = DIContainer(scopes=AppScopes)
+    container.register(Session)
+    async with container.scope(level="request") as request:
+        async with request.scope(level="job") as job:
+            assert await job.resolve(Session) is await request.resolve(Session)
+            assert job.level.name == "job"
+
+
+asyncio.run(main())
+```
+
 #### `Token` — a branded key for non-class providers
 
 ```python run

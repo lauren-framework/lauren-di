@@ -1,6 +1,6 @@
 # PRD 16 — Extensible Scopes
 
-**Status:** Draft
+**Status:** Implemented (2026-11-29)
 **Date:** 2026-11-25 (revised 2026-11-29)
 **Depends on:** PRD 01, PRD 03, PRD 05, PRD 15
 **Owner PRD of:** D-71 … D-78
@@ -291,6 +291,15 @@ the first draft wanted that and why a carrier makes it unnecessary).
 `ScopeDef` is a value object, so it is hashable, comparable, printable and
 serialisable without an `Enum` metaclass in the way.
 
+As built, `ScopeSet` also exposes what the container reads: `levels`, `names`,
+`default`, `default_node` (the narrowest `Carrier.NODE` level, or `None`),
+`container_level` (the widest `Carrier.CONTAINER` level, where a registered value
+lives), `lookup(x)` (a level or `None`) and `resolve(x)` (a level or
+`unknown_scope`). A ladder must hold **at least one `Carrier.CONTAINER` level**,
+otherwise `invalid_ladder`: a container with nowhere to keep a value, a registered
+instance or a `startup()` singleton cannot honour `register_value`. Levels are held
+sorted by rank whatever order they were given, and every level must be hashable.
+
 ### 5.2 `Scope` stays an `IntEnum` and becomes the default ladder
 
 `Scope` is **not** turned into an enum of `ScopeDef` values. It stays the
@@ -328,6 +337,15 @@ _CARRIERS = {
     Scope.SINGLETON: Carrier.CONTAINER,
 }
 ```
+
+As built, `Scope.name` is **overridden** to return the lower-case name
+(`Scope.REQUEST.name == "request"`), because the protocol's `name` is the name the
+ladder, `level=` and every message use, and the enum's own upper-case `name` would
+have made `DEFAULT_LADDER["request"]` and a message disagree. The member map
+(`Scope["REQUEST"]`), `repr` and `_name_` are unchanged. `DEFAULT_LADDER` lives in
+`lauren_di.types` and is not in `lauren_di.__all__`, so the public surface grows by
+exactly four names (`Carrier`, `ScopeLike`, `ScopeDef`, `ScopeSet`), as §6.1 and
+PRD 01 §5.3 say.
 
 | Claim | Preserved because |
 |---|---|
@@ -444,11 +462,14 @@ only canonical levels.
 
 Resolution of a scope value `X` against a ladder, in order:
 
-1. `X` is a level of the ladder (identity or equal `(name, rank, carrier)`);
+1. `X` is a level of the ladder (identity or equal `(name, rank, carrier)`, **of the
+   same type**: lookups are keyed on `(type(X), X)`, so a foreign `IntEnum` member
+   whose value equals `Scope.SINGLETON` is not that scope, which is the §1.2
+   coincidence);
 2. `X` is a key of the ladder's `aliases` (including the members `from_enum`
-   registered);
-3. `X` is a `ScopeLike` whose `(name, rank)` equals a level's, so serialised
-   configuration round-trips;
+   registered; keyed by type and value as in step 1);
+3. `X` is a level *name* (a `str`), or a `ScopeLike` whose `(name, rank)` equals a
+   level's, so serialised configuration round-trips;
 4. otherwise `LifecycleConfigError(reason="unknown_scope")`, with the ladder's
    names in `detail["known"]`.
 
@@ -464,6 +485,12 @@ Resolution of a scope value `X` against a ladder, in order:
 
 `tracked` is a library-side helper, `carrier is not Carrier.NONE`, computed from
 the protocol rather than demanded of it: the *contract* stays three attributes.
+An *omitted* scope is not the same as an explicit `Scope.SINGLETON`: `InjectableMeta`
+and `CustomProvider` carry `scope_defaulted`, set when the decorator or helper was
+called without `scope=`, so `@injectable()` means "the ladder's default" on every
+ladder while `@injectable(scope=Scope.SINGLETON)` on a ladder that lacks it is
+`unknown_scope`. The decorator's default value is still `Scope.SINGLETON`
+(`injectable_meta(X).scope is Scope.SINGLETON`), which is what PRD 02 pins.
 
 ### 5.5 Carriers and runtime dispatch
 
@@ -590,9 +617,20 @@ and three are worth taking:
 | `max_scope_depth` as *the* way to bound nesting | yes — `level=` + ladder order is the primary | not removed (D-67 rate-limits a real hazard) | keep the cap, add the ladder |
 | reading a scope with `is Scope.X` in user code | yes — `carrier` is the predicate | next major | `scope.carrier is Carrier.CONTAINER` |
 
-`strict_request_scope` keeps its name and its meaning. For a ladder with no
-`request` member it applies to the narrowest `Carrier.NODE` level, documented in
-`docs/guides/scopes.md` rather than left to inference.
+`strict_request_scope` keeps its name and its meaning: resolving a provider whose
+level is node-carried outside any open scope is an error. As built it applies to
+**every `Carrier.NODE` level**, not only the narrowest (the first draft's wording): a
+provider declared at `job` resolved with no scope open degrades to an untracked
+transient exactly as a `request` one does, so excusing it would leave the leak this
+flag exists to close. The error's `detail["level"]` names the provider's own level, and
+on the default ladder (one node level) the behaviour is unchanged. Documented in
+`docs/guides/scopes.md`.
+
+`Scope.label` is deprecated **without a runtime `DeprecationWarning`**: this section
+says "deprecated alias of `name`", the existing suite and the executed reference
+examples call it, and a warning would turn every such call into noise for no
+migration benefit. It is documented as deprecated in the changelog, the reference
+and the scopes guide, and removed in the next major.
 
 ### 5.10 A complete program
 
@@ -652,10 +690,11 @@ The objective ("no downstream is constrained by `Scope`") is a property of the
 code, so it is stated as one the repository can check:
 
 1. **One reader.** Outside `types.py`, no module in `lauren_di` names `Scope`
-   except in the single expression that builds the default ladder when
-   `DIContainer(scopes=None)`. Every other site reads `.name`, `.rank` or
-   `.carrier` of a canonical level. `T16-27` parses the package and fails on any
-   other `Scope` reference, so the rule cannot rot.
+   (the package's own `from .types import Scope` re-export aside). The one allowed
+   expression that builds the default ladder is `DEFAULT_LADDER` in `types.py`, so
+   the allowance is unused: every other site reads `.name`, `.rank` or `.carrier` of
+   a canonical level. `T16-27` parses the package and fails on any other `Scope`
+   reference, so the rule cannot rot.
 2. **No `isinstance` on a scope.** Neither `Scope` nor `ScopeDef` is tested with
    `isinstance` anywhere in the package; membership is `in ladder`.
 3. **One ladder at a time.** A container's ladder is chosen at construction; no
@@ -669,7 +708,10 @@ code, so it is stated as one the repository can check:
    constraint `Scope` imposes, and fails here.
 5. **Host adapters take a level, not a name.** PRD 09's adapters open
    `container.scope(level=<configured>)`, where the configured level defaults to
-   the ladder's `default_node`; none says `"request"` (`T16-35`).
+   the ladder's `default_node`; none says `"request"` (`T16-35`). In
+   `examples/apps/_host.py` the single place that opens a scope is
+   `HostUnit.open()`, which reads its `level=` argument or `LAUREN_DI_UNIT_LEVEL`;
+   the sixteen adapters all go through it.
 
 ### 5.12 A library that does not know the application's ladder
 
@@ -721,7 +763,7 @@ hashable object, so equality — not a shared base class — is the bridge.
 
 | File | Sites | Change |
 |---|---|---|
-| `lauren_di/types.py` | `Scope` (all of it) | `Carrier`, `ScopeDef`, `ScopeSet`, `Scope` re-expressed; `label` deprecated |
+| `lauren_di/types.py` | `Scope` (all of it) | `Carrier`, `ScopeDef`, `ScopeSet`, `Scope` re-expressed; `label` deprecated; imports only `_errors` (for `invalid_ladder` / `unknown_scope`) |
 | `lauren_di/_container.py` | 32 of the 36 | carriers replace identity; ladder validation at registration; level-order at `scope()`; messages render `name` |
 | `lauren_di/_custom.py` | 4 (`:238`, `:337`, `:378`, `:410`) | `Provider.scope: ScopeDef`; the `TRANSIENT` refusal becomes `tracked` |
 | `lauren_di/_scope.py` | 0 directly | gains `level`, the order check, and (Reading B) a write target |
@@ -924,7 +966,7 @@ phase 3 is the only one that can reject a graph that compiles today, and phases
 | T16-19 | Reading A (today) | characterised on the default ladder: an instance first touched at a same-level child dies with that child and is rebuilt above it — and Reading B produces the same observation there |
 | T16-20 | Reading B (proposed) | on a multi-`NODE` ladder: one instance, owned by the declared level, torn down when that level closes; a provider whose level is not open raises `level_not_open` |
 | T16-21 | deprecation paths | `Scope.label` still returns the name; `carrier` predicates answer for every ladder member |
-| T16-22 | `strict_request_scope` on a custom ladder | with no `request` member it applies to the narrowest `NODE` level, and its error names that level |
+| T16-22 | `strict_request_scope` on a custom ladder | with no `request` member it applies to every `NODE` level (§5.9), and its error names the provider's level |
 | T16-23 | two containers, two ladders | each container validates against its own ladder; a scope from the other ladder raises `unknown_scope` |
 | T16-24 | value-token seeding | seeding is `carrier is Carrier.CONTAINER`, so a custom container level is seeded like `SINGLETON` |
 | T16-25 | conformance suite | the behaviour tests (register, compile narrowing, caching, teardown order, scope tree, overrides, error rendering) pass under all three ladders: default, four-level `ScopeDef` with non-built-in names, `from_enum` over sparse ranks that never imports `Scope` |
@@ -935,7 +977,7 @@ phase 3 is the only one that can reject a graph that compiles today, and phases
 | T16-30 | aliases | `DbScope.CONNECTION` (a library enum) registers on a ladder that aliases it to `request`; an unmapped member raises `unknown_scope` with the held aliases in `detail` |
 | T16-31 | two libraries, one container | two foreign scope enums aliased into one ladder coexist and resolve at the levels each alias names |
 | T16-32 | `level=` must be a node level | `scope(level="app")` on a `CONTAINER` level raises `level_not_node`; an omitted `level=` at a child inherits the parent's level and `scoped.scope().scope()` still nests to any depth (PRD 15 unchanged) |
-| T16-33 | typing | a pyright/ty negative fixture: an object lacking `carrier` passed as `scope=` is a type error; a `ScopeDef`, `Scope` and a user dataclass are accepted |
+| T16-33 | typing | a negative fixture (`tests/typing_negative/scope_misuse.py`, run through `mypy --strict` by `tests/unit/test_scope_protocol.py`; its one `run_mypy` function is what a pyright/ty port replaces): an object lacking `carrier` passed as `scope=` is a type error; a `ScopeDef`, `Scope`, a user dataclass and a `NamedTuple` are accepted (`tests/typing/reveal_scopes.py`, checked by `nox -s typing`) |
 | T16-34 | protocol shape | `ScopeLike`'s attribute set is exactly `{name, rank, carrier}`; the test names the major-version rule so widening it is a deliberate edit |
 | T16-35 | host adapters | every `examples/apps/*` adapter opens `scope(level=…)` from configuration with no literal `"request"`; one example runs on a custom ladder |
 
@@ -969,3 +1011,15 @@ phase 3 is the only one that can reject a graph that compiles today, and phases
 | G11 | `T16-30`, `T16-31` |
 | G12 | `T16-25` |
 | G13 | `T16-33`, `T16-34` |
+
+### 10.4 Where each case is asserted (as built)
+
+| Case | File |
+|---|---|
+| T16-01, T16-02, T16-03, T16-21, T16-26, T16-28 | `tests/unit/test_scope_ladder.py` |
+| T16-27 (and the foreign-kit half of T16-25) | `tests/unit/test_scope_independence.py` |
+| T16-33, T16-34 | `tests/unit/test_scope_protocol.py`, with `tests/typing/reveal_scopes.py` and `tests/typing_negative/scope_misuse.py` |
+| T16-25, and the three-ladder form of T16-09, T16-10, T16-13, T16-15, T16-16, T16-22, T16-24, T16-29 | `tests/integration/test_scope_conformance.py` (ladders in `tests/scope_kits.py`, `tests/scope_kits_foreign.py`) |
+| T16-05 … T16-08, T16-10 … T16-20, T16-22 … T16-24, T16-29 … T16-32 | `tests/integration/test_extensible_scopes.py` |
+| T16-35 | `tests/integration/hosts/test_scope_levels.py`, `examples/11_custom_scope_ladder.py` (run by `tests/examples/test_examples.py`) |
+| T16-04 | the pre-existing suite, unmodified except for count pins, one signature row and one message (`42` public names, `12` examples, `131` PRD blocks, `level` in the `scope()` signature, "cannot use the transient scope") |

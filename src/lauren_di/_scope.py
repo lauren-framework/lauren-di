@@ -147,6 +147,14 @@ class ResolutionScope:
     instance the child itself creates is torn down when the child closes
     (PRD 15 §5.3, §5.4).
 
+    Every scope is a node of one **level** of the container's ladder
+    (:attr:`level`; PRD 16 §5.6). An unnamed child opens at its parent's level, so
+    ``scope.scope().scope()`` keeps nesting; ``scope.scope(level="job")`` names a
+    strictly narrower node level, and a level that is not narrower raises
+    ``level_order``. A node-carried instance is cached at the nearest ancestor-or-self
+    whose level is the one its provider declares, so a request-level instance first
+    touched inside a job is owned, and torn down, by the request.
+
     Resolving inside a closed scope raises :class:`LifecycleViolationError`
     instead of silently constructing an instance whose teardown will never run.
     """

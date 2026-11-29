@@ -40,7 +40,11 @@ assert '"code"' in error.as_json()
 |---|---|
 | token not visible | `token`, `module`, `reason` (`not_visible` / `undeclared_module`), `hint` |
 | request-scoped outside a scope | `token`, `reason="no_active_scope"` |
-| scope narrowing violated | `dependent`, `dependency`, `dependent_scope`, `dependency_scope` |
+| scope narrowing violated | `dependent`, `dependency`, `dependent_scope`, `dependency_scope` (ladder level names) |
+| ladder rejected | `reason="invalid_ladder"`, `problem`, `ranks`, `names` |
+| scope not in this container's ladder | `reason="unknown_scope"`, `scope`, `known`, `aliases` (when the ladder holds any) |
+| `scope(level=...)` refused | `reason` (`level_order`: `parent_level`, `level`; `level_not_node`: `level`, `carrier`) |
+| provider's level not open in the chain | `LifecycleViolationError`, `reason="level_not_open"`, `provider_level`, `open_levels` |
 | cycle | `cycle` (the token names in order) |
 | override refused | `reason` (`bad_payload`, `target_missing`, `non_multi_values`, `scope_widen`), `token` |
 | teardown failure | `hook`, `stage`, `origin` |

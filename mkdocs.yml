@@ -45,6 +45,7 @@ nav:
   - Guides:
       - Providers and injection: guides/providers.md
       - Scopes and lifecycle: guides/scopes.md
+      - Bring your own scope: guides/bring-your-own-scope.md
       - Custom providers and tokens: guides/custom-providers.md
       - Testing and overrides: guides/testing.md
       - Hosting in a framework: guides/hosting.md

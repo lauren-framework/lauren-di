@@ -256,6 +256,12 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+**Superseded in part by PRD 16 §5.7 (D-77, Reading B).** The write target above is now "the nearest
+ancestor-or-self whose level is the level the provider declares", which is the node that asked on a
+ladder with one node level, so every row of this table and every test in this PRD is unchanged on the
+default ladder. It differs only where a ladder has several node levels: a provider declared at a wider
+level is owned by that level however deep the node that first asked.
+
 The lookup direction is why `request_cache` could stay a `dict`: the child's
 cache is a `dict` subclass whose membership test walks a `_parent` link (§6.2).
 A parent never consults a child, so a child's lifetime stays inside its parent's.
