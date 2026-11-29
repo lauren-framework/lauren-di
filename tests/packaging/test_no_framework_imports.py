@@ -100,11 +100,22 @@ _IMPORT_PROBE = """
 import importlib.util
 import json
 import sys
+import sysconfig
 
 before = set(sys.modules)
 import lauren_di
 added = set(sys.modules) - before
 stdlib = set(sys.stdlib_module_names)
+# CPython 3.15 imports `_missing_stdlib_info` (a module it ships in its own Lib/) but
+# omits it from `sys.stdlib_module_names`. Exactly that name is accepted, and only when
+# it was loaded from the interpreter's own stdlib directory, so a third-party module
+# cannot hide behind the exemption.
+interpreter_internal = {"_missing_stdlib_info"}
+stdlib_dir = sysconfig.get_paths()["stdlib"]
+for name in interpreter_internal:
+    origin = getattr(sys.modules.get(name), "__file__", None) or ""
+    if origin.startswith(stdlib_dir):
+        stdlib.add(name)
 top = sorted({name.split(".")[0] for name in added})
 third_party = [name for name in top if name not in stdlib and name != "lauren_di"]
 print(json.dumps({

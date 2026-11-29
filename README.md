@@ -18,7 +18,7 @@
     <img src="https://github.com/lauren-framework/lauren-di/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL">
 </a>
 <a href="https://github.com/lauren-framework/lauren-di/blob/main/pyproject.toml">
-    <img src="https://img.shields.io/badge/python-3.10%20%E2%80%93%203.14-blue.svg" alt="Supported Python versions">
+    <img src="https://img.shields.io/badge/python-3.10%20%E2%80%93%203.15-blue.svg" alt="Supported Python versions">
 </a>
 <a href="https://github.com/lauren-framework/lauren-di/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT">
@@ -102,7 +102,7 @@ no module-graph compiler. It is built on these ideas:
 
 ## Requirements
 
-- Python 3.10 or newer (3.10 &ndash; 3.14 are tested).
+- Python 3.10 or newer (3.10 &ndash; 3.15 are tested).
 - No runtime dependencies.
 
 ## Installation
@@ -265,7 +265,7 @@ uv run nox -l             # list every session
 | `format` | `ruff format` + `ruff check --fix`; the one mutating session |
 | `format_check` | `ruff format --check` alone, for hooks |
 | `typecheck` | `ty check` over the package, scripts and tests, then `mypy --strict` over the package |
-| `tests` | the whole suite on 3.10 &ndash; 3.14, with branch coverage and the `fail_under` floor |
+| `tests` | the whole suite on 3.10 &ndash; 3.15, with branch coverage and the `fail_under` floor |
 | `tests_unit` | `tests/unit` only, no coverage (alias: `unit`) |
 | `tests_integration` | `tests/integration` only, no coverage (alias: `integration`) |
 | `coverage` | the suite once, with the floor and terminal, XML and HTML reports |

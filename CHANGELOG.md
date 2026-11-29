@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Python 3.15 joins the test matrix and the classifiers, and becomes the primary
+  interpreter for single-version sessions (lint, typecheck, docs, release);
+  3.10–3.14 stay required.
 - `ResolutionScope.scope()` opens a **child scope**: any depth, a read-through
   cache (an ancestor's `REQUEST` instance is reused, only what a level creates is
   cached and torn down there) and `values` inherited by copy. New members
