@@ -472,6 +472,9 @@ Resolution of a scope value `X` against a ladder, in order:
    level's, so serialised configuration round-trips;
 4. otherwise `LifecycleConfigError(reason="unknown_scope")`, with the ladder's
    names in `detail["known"]`.
+   The message is written to be acted on: a foreign enum member renders as `Type.MEMBER` (two libraries may
+   both have a `CONNECTION`) and is followed by the `aliases={Type.MEMBER: '<level>'}` that would map it; a
+   mistyped level name gets `did you mean 'request'?` instead.
 
 | Surface | Today | After |
 |---|---|---|
@@ -983,6 +986,18 @@ phase 3 is the only one that can reject a graph that compiles today, and phases
 | T16-33 | typing | a negative fixture (`tests/typing_negative/scope_misuse.py`, run through `mypy --strict` by `tests/unit/test_scope_protocol.py`; its one `run_mypy` function is what a pyright/ty port replaces): an object lacking `carrier` passed as `scope=` is a type error; a `ScopeDef`, `Scope`, a user dataclass and a `NamedTuple` are accepted (`tests/typing/reveal_scopes.py`, checked by `nox -s typing`) |
 | T16-34 | protocol shape | `ScopeLike`'s attribute set is exactly `{name, rank, carrier}`; the test names the major-version rule so widening it is a deliberate edit |
 | T16-35 | host adapters | every `examples/apps/*` adapter opens `scope(level=…)` from configuration with no literal `"request"`; one example runs on a custom ladder |
+| T16-36 | downstream: an app with its own `IntEnum` lifetimes | `from_enum`, never importing `Scope`: request → job → transaction, cached and read-through, `values=` seeded, an async generator provider cleaned up, teardown innermost node first and newest first |
+| T16-37 | downstream: libraries with their own scope enums | two libraries mapped with `aliases=`; an unmapped member fails at registration and the message names the enum (`DbScope.SAVEPOINT`), the known levels, the aliases held and the fix |
+| T16-38 | downstream: duck-typed scopes | a frozen dataclass and a `NamedTuple` as ladders end to end |
+| T16-39 | downstream: a v0 program | `Scope` numbers, `label`, JSON, sorting, nesting, `max_scope_depth`, `strict_request_scope` unchanged; an old-style foreign `IntEnum` now fails with `unknown_scope` |
+| T16-40 | downstream: misuse | wrong narrowing direction, container `level=`, a child not narrower, a level not open, a mistyped level name (did-you-mean), bad ladders, two ladders: every one a `DIError` with a readable message |
+| T16-41 | downstream: concurrency | 40 tasks on a custom ladder: per-node isolation, one app-level instance, exactly one teardown per node under cancellation and under a raising provider, no leaked seeded values |
+| T16-42 | downstream: typing | a consumer file type-checks against the *installed* wheel under `mypy --strict` and ty; four marked misuses are rejected by both |
+| T16-43 | downstream: public API only | an AST gate over the downstream programs and tests: no `lauren_di._*` import, no private attribute |
+| T16-44 | downstream: hosts | an ASGI-style app and a CLI open `scope(level=...)` per unit; two containers with two ladders do not interfere |
+| T16-45 | downstream: the wheel | the personas run as separate processes in a fresh venv under `-W error` and report exactly what the checkout reports |
+| T16-46 | downstream: packaging surface | the installed `__all__` has the four new names and nothing private, `DEFAULT_LADDER` is the bare container's ladder and not exported, no third-party module loads |
+| T16-47 | downstream: documented examples | the PRD 16 fragments (§5.2, §5.3 ×2, §5.10, §5.12) and the guides' executed scope examples run verbatim in the wheel |
 
 ### 10.2 Gates
 
@@ -1026,3 +1041,4 @@ phase 3 is the only one that can reject a graph that compiles today, and phases
 | T16-05 … T16-08, T16-10 … T16-20, T16-22 … T16-24, T16-29 … T16-32 | `tests/integration/test_extensible_scopes.py` |
 | T16-35 | `tests/integration/hosts/test_scope_levels.py`, `examples/11_custom_scope_ladder.py` (run by `tests/examples/test_examples.py`) |
 | T16-04 | the pre-existing suite, unmodified except for count pins, one signature row and one message (`42` public names, `12` examples, `131` PRD blocks, `level` in the `scope()` signature, "cannot use the transient scope") |
+| T16-36 … T16-47 | `tests/e2e_downstream/` (programs under `programs/`, marker `downstream`; the wheel fixtures are shared with `tests/packaging` through `tests/wheel_fixtures.py`) |

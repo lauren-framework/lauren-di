@@ -15,6 +15,7 @@ import pytest
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 from lauren_di import DIContainer
+from wheel_fixtures import installed_wheel, wheel  # noqa: F401  (shared fixtures)
 
 
 @pytest.fixture()
