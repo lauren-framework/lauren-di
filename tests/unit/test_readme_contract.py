@@ -58,15 +58,22 @@ REPO_URL = PROJECT["urls"]["Repository"]
 
 #: The badge row, in order. Every entry is a claim a reader can check; the list
 #: is exact so that adding a badge is a deliberate edit with a matching check.
+#:
+#: The PyPI "package version" and dynamic "supported versions" badges are absent on
+#: purpose: nothing is published under this name yet, so both would render "package
+#: not found". The Python range is a static badge instead, true by construction (the
+#: classifiers and the CI matrix are tied to the same list by `test_noxfile_contract`).
+#: Restore them in the commit that publishes the first release.
 EXPECTED_BADGES = (
     "Tests",
     "Lint",
     "CodeQL",
-    "Package version",
     "Supported Python versions",
     "License: MIT",
     "Ruff",
+    "Checked with ty",
     "Checked with mypy",
+    "prek",
 )
 
 #: Services this repository does not run. A badge for any of them is a lie even
@@ -74,8 +81,6 @@ EXPECTED_BADGES = (
 SERVICES_NOT_RUN = (
     "codecov",
     "coveralls",
-    "prek",
-    "pre-commit",
     "discussions",
     "stargazers",
     "pypi/dm",
@@ -94,6 +99,7 @@ ALLOWED_HOSTS = frozenset(
         "lauren-py.dev",
         "lauren-framework.github.io",
         "mypy.readthedocs.io",
+        "docs.astral.sh",
         "raw.githubusercontent.com",
     }
 )
@@ -249,7 +255,7 @@ def test_the_tagline_is_one_sentence_in_emphasis() -> None:
 
 
 def test_the_badge_row_is_exactly_the_documented_badges() -> None:
-    """The eight badges, in order, and nothing else.
+    """The nine badges, in order, and nothing else.
 
     Adding a badge is fine — adding one *without* deciding it belongs is what
     this stops, because the expected list is the review checkpoint.
@@ -267,11 +273,13 @@ def test_every_badge_has_a_link_and_alt_text() -> None:
 
 @pytest.mark.parametrize("service", SERVICES_NOT_RUN)
 def test_no_badge_claims_a_service_this_repository_does_not_run(service: str) -> None:
-    """Codecov, `prek`, discussions, stars: none of them exist here.
+    """Codecov, discussions, stars: none of them exist here.
 
-    The framework's README carries all four; this repository has no Codecov
-    configuration, no pre-commit hook, and no published repository metrics. A
-    copied badge would render a plausible image and describe nothing.
+    The framework's README carries them; this repository has no Codecov
+    configuration and no published repository metrics. A copied badge would
+    render a plausible image and describe nothing. (`prek` was on this list until
+    the repository gained a `.pre-commit-config.yaml` and a `prek` session, which
+    is what makes that badge a true statement.)
     """
     paragraph = _badge_paragraph().lower()
     assert service not in paragraph, (
@@ -300,22 +308,41 @@ def test_workflow_badges_name_workflows_that_exist_here() -> None:
     )
 
 
-def test_pypi_badges_name_the_project_pyproject_builds() -> None:
-    """`lauren-di` on PyPI is `project.name` in `pyproject.toml`, not a guess."""
-    named: list[str] = []
+def test_no_badge_queries_pypi_before_the_first_release() -> None:
+    """A PyPI badge for an unpublished project is a dead badge.
+
+    Nothing is published under `lauren-di` yet, so a `pypi/v` or `pypi/pyversions`
+    badge would say "package not found". If one is added back (in the commit that
+    publishes the first release), it must name `project.name`, not a guess.
+    """
     for _, src, alt in _badges():
         match = _PYPI_BADGE_RE.match(src)
         if match is None:
             continue
-        # shields.io spells the same project with or without a trailing `.svg`.
         queried = match.group("name").removesuffix(".svg")
         assert queried == PROJECT["name"], (
             f"badge {alt!r} queries PyPI for {queried!r}, but the "
             f"distribution is {PROJECT['name']!r}"
         )
-        named.append(match.group("kind"))
-    assert sorted(named) == ["pyversions", "v"], (
-        f"the PyPI badges are {named}; the row promises a version and a Python-versions badge"
+        pytest.fail(
+            f"badge {alt!r} queries PyPI, but no release exists yet; restore the PyPI "
+            "badges (and this test's expectation) in the commit that publishes one"
+        )
+
+
+def test_the_python_range_badge_matches_the_supported_interpreters() -> None:
+    """The static range badge is a claim, so it is derived from the classifiers."""
+    versions = sorted(
+        tuple(int(part) for part in classifier.rsplit("::", 1)[1].strip().split("."))
+        for classifier in PROJECT["classifiers"]
+        if re.fullmatch(r"Programming Language :: Python :: \d+\.\d+", classifier)
+    )
+    assert versions, "pyproject.toml declares no Python version classifiers"
+    first, last = ".".join(map(str, versions[0])), ".".join(map(str, versions[-1]))
+    badge = next(src for _, src, alt in _badges() if alt == "Supported Python versions")
+    assert f"python-{first}%20%E2%80%93%20{last}" in badge, (
+        f"the Python-range badge {badge} does not say {first} - {last}, which is what "
+        "the classifiers in pyproject.toml declare"
     )
 
 
@@ -328,13 +355,22 @@ def test_the_licence_badge_matches_the_licence_actually_shipped() -> None:
     assert licence_badges == ["License: MIT"], f"licence badges are {licence_badges}"
 
 
-def test_the_ruff_and_mypy_badges_are_static_and_hosted() -> None:
-    """Both tools are gates here, and neither badge needs a service account."""
+def test_the_tool_badges_are_static_hosted_and_name_tools_that_gate_here() -> None:
+    """ruff, ty, mypy and prek are gates here, and no badge needs a service account."""
     srcs = {alt: src for _, src, alt in _badges()}
     assert srcs["Ruff"].startswith(
         "https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/"
     )
+    assert srcs["Checked with ty"].startswith(
+        "https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ty/"
+    )
     assert srcs["Checked with mypy"] == "https://img.shields.io/badge/types-mypy-blue.svg"
+    assert srcs["prek"].startswith("https://img.shields.io/badge/pre--commit-prek-")
+    # A badge is only honest while the gate behind it exists.
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    for tool in ("ruff", "ty", "mypy", "prek"):
+        assert re.search(rf'"{tool}==', pyproject), f"the {tool} badge outlived its dev pin"
+    assert (ROOT / ".pre-commit-config.yaml").is_file(), "the prek badge outlived its config"
 
 
 # ---------------------------------------------------------------------------
@@ -365,7 +401,7 @@ def test_every_absolute_link_is_on_an_allow_listed_host() -> None:
 
 def test_github_links_point_at_this_repository_or_a_named_tool() -> None:
     """`github.com` is either us or a tool the badges already name."""
-    allowed_prefixes = (f"/{REPO_SLUG}", "/astral-sh/ruff")
+    allowed_prefixes = (f"/{REPO_SLUG}", "/astral-sh/ruff", "/astral-sh/ty", "/j178/prek")
     offenders = [
         target
         for target in _all_links()
@@ -408,16 +444,18 @@ def test_the_published_site_url_is_the_one_the_build_deploys_to() -> None:
 
 
 def test_the_agent_section_names_the_four_machine_readable_resources() -> None:
-    """§9 ships four agent artefacts; the README points at all four."""
+    """§9 ships four agent artefacts, plus `skills/`; the README points at all five."""
     text = _read()
     assert "## For AI Agents & Coding Assistants" in text
     for name in ("llms.txt", "llms-full.txt", "AGENTS.md", "CLAUDE.md"):
         assert f"[`{name}`]({name})" in text, f"the agent table does not link {name}"
         assert (ROOT / name).is_file(), f"the agent table links {name}, which is missing"
+    assert "[`skills/`](skills/)" in text, "the agent table does not link skills/"
+    assert (ROOT / "skills" / "lauren-di" / "SKILL.md").is_file(), "the project skill is missing"
 
 
 def test_the_agent_section_comes_before_the_prose_intro() -> None:
     """Agents read top-down: the resources must precede the human narrative."""
     text = _read()
     assert text.index("## For AI Agents & Coding Assistants") < text.index("## Install")
-    assert text.index("## For AI Agents & Coding Assistants") < text.index("## Quickstart")
+    assert text.index("## For AI Agents & Coding Assistants") < text.index("## Quick start")

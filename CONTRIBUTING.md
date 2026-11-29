@@ -20,21 +20,33 @@ Two rules are absolute. A pull request that breaks either one is not negotiated:
 
 ### Set up
 
-```bash
-python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
-python -m pip install nox
-nox -s tests
-```
-
-`nox` builds its own virtualenvs from `noxfile.py`, so the editable install is only
-there for your editor and for running a script directly. Two shortcuts that skip the
-matrix entirely:
+You need [uv](https://docs.astral.sh/uv/) and `git`; uv downloads any interpreter it
+is missing.
 
 ```bash
-python scripts/check_docs_contract.py                     # the docs contract, no nox
-python -m pytest tests/docs/test_depends_spelling.py -q   # the `Depends[X]` spelling rule
+uv sync --extra dev        # the package, editable, plus the pinned tools
+uv run prek install        # the git hooks: fast checks on commit, slower ones on push
+uv run nox                 # the default gate
 ```
+
+`nox` builds its own `uv` virtualenvs from `noxfile.py`, so the `.venv` that `uv sync`
+creates is only there for your editor, for the hooks, and for running a script
+directly. Two shortcuts that skip the matrix entirely:
+
+```bash
+uv run python scripts/check_docs_contract.py                    # the docs contract, no nox
+uv run pytest tests/docs/test_depends_spelling.py -q            # the `Depends[X]` spelling rule
+```
+
+Keep that `.venv` to the `dev` extra (`uv sync --extra dev`). The `docs` extra pulls
+`click` in, which is one of the example apps' pinned distributions, and the examples
+manifest test then compares a partial install against the recorded closure.
+
+There is **no committed lockfile** on this project (recorded as a deviation in
+[`AGENTS.md`](AGENTS.md)): `uv run` writes an ignored `uv.lock` locally, nothing passes
+`--frozen`, and ruff, mypy, ty and prek are pinned exactly in the `dev` extra so a
+tool release cannot redden a green branch. Bump a pin deliberately, in its own commit,
+together with whatever the new version reports.
 
 Read the PRD you are changing in `prds/` before you write code, and check
 `../lauren-framework` whenever the change touches shared behaviour: the two halves of
@@ -94,10 +106,32 @@ Every gate runs through `nox`, which is also exactly what CI runs, so a green lo
 run means a green pipeline.
 
 ```bash
-nox                     # fast default set: lint, unit, integration, typecheck
-nox -s ci               # everything CI runs
-nox -s tests            # the whole suite on every supported interpreter
+uv run nox              # the default gate: lint, typecheck, tests, build_check, prek
+uv run nox -s ci        # everything CI runs
+uv run nox -s tests     # the whole suite on every supported interpreter, under the floor
 ```
+
+The twelve standard sessions, spelled exactly like this everywhere (hooks, workflows,
+`README.md`, `AGENTS.md`):
+
+| Session | Does | In the default gate |
+| --- | --- | --- |
+| `lint` | `ruff check` + `ruff format --check`, never fixing | yes |
+| `format` | `ruff format` + `ruff check --fix`, mutating | no |
+| `format_check` | `ruff format --check` alone, for hooks | no |
+| `typecheck` | `ty check`, then `mypy --strict` over the package | yes |
+| `tests` | the full suite on 3.10 – 3.14 with the coverage floor | yes |
+| `tests_unit` | `tests/unit` only, no coverage (alias `unit`) | no |
+| `tests_integration` | `tests/integration` only, no coverage (alias `integration`) | no |
+| `coverage` | the suite once, floor enforced, terminal + XML + HTML reports | no |
+| `build` | `uv build` into a clean `dist/` | no |
+| `build_check` | clean, build, `twine check --strict`, archive-content check | yes |
+| `prek` | every git hook over the whole tree | yes |
+| `clean` | remove build, coverage and cache artefacts | no |
+
+`format` used to be a *check* (`-- --apply` wrote); it now writes, and `format_check`
+is the check. The sessions below are this repository's own, listed with why in
+[`AGENTS.md`](AGENTS.md).
 
 The two documentation gates are the ones a docs change must run:
 
@@ -115,16 +149,19 @@ Other gates worth knowing:
 
 | Session | What it enforces |
 |---------|------------------|
-| `nox -s lint` / `format` | ruff, including `RUF022`: `__all__` stays sorted |
-| `nox -s typecheck` / `typing` | `mypy --strict` and `pyright` strict over the public surface |
-| `nox -s coverage` | branch coverage against `fail_under` in `pyproject.toml` |
+| `nox -s lint` | ruff check and format check, including `RUF022`: `__all__` stays sorted |
+| `nox -s typecheck` / `typing` | `ty` and `mypy --strict` over the public surface; `typing` adds the §5.4 fixtures and the negative proof |
+| `nox -s coverage` | branch coverage against `fail_under` in `pyproject.toml` (the default gate's `tests` enforces the same floor on every interpreter) |
+| `nox -s prek` | the git hooks over the whole tree, so a commit made with `--no-verify` is still caught |
 | `nox -s prds` | `prds/check_consistency.py`: index parity, the ten-section template, every relative link, every `PRD 0N §x` cross-reference, the decision register, symbol/default/scope agreement, the no-web-framework rule, and the baseline's owner references |
 | `nox -s tests` | the whole suite on every supported interpreter in one pass |
 | `nox -s docs` | `mkdocs build --strict`: a broken link or a page missing from `nav` fails the build |
 | `nox -s docs_contract` | `scripts/check_docs_contract.py`: `nav` completeness in both directions, every relative link, every fenced `python` block compiles, every `run` block executes, every `__all__` name has an API section, `docs/reference.md` is current |
 | `nox -s llms_check` | `scripts/check_llms_full.py`: `llms-full.txt` and the `llms.txt` index still match the public surface |
 | `nox -s parity` | the same behaviour through `lauren`, or the library half alone with `--allow-missing-reference` |
-| `nox -s build build_check` | the wheel builds, `twine check --strict` passes |
+| `nox -s build_check` | the wheel and sdist build, `twine check --strict` passes, and `scripts/check_dist.py` finds exactly the declared contents |
+| `nox -s typing` | `mypy --strict` and `ty` over `tests/typing/`, and ty must still reject the §5.6 misuse |
+| `nox -s examples` | the host apps under `examples/apps/` against their pinned, verified dependency closure |
 
 **Never weaken a gate to get green.** No lowering `fail_under`, no deleting or
 `xfail`-ing an assertion, no blanket `# noqa`, no narrowing a session to the tests
@@ -140,6 +177,8 @@ this rule is absolute.
 | `tests/packaging/` | the built wheel: contents, metadata, import graph |
 | `tests/docs/` | the PRD's own examples |
 | `tests/typing/` | `reveal_type` fixtures for the type checkers |
+| `skills/` | the project's own agent skill (`skills/README.md` is its contract) |
+| `.pre-commit-config.yaml` | the hooks: fast ones on commit, `ty` and the unit tests on push |
 | `docs/` | the site: `index.md`, `getting-started.md`, `guides/`, `reference.md` |
 | `prds/` | the specification this library is written against |
 | `.gitignore` | the artefacts `nox` creates; `tests/unit/test_gitignore_contract.py` checks both directions |
@@ -197,7 +236,7 @@ One symbol means five edits, all in the same commit:
    `python scripts/build_llms_full.py`.
 5. Add the symbol to the table in `prds/01-product-definition-and-public-api.md`.
 
-Then run `nox -s lint typecheck docs_contract llms_check` before you push. A public
+Then run `uv run nox -s lint typecheck docs_contract llms_check` before you push. A public
 name with no API section fails `docs_contract`, not review.
 
 ## Adding an error code
@@ -218,7 +257,7 @@ An error is one class, one code string, two doc rows and a PRD row:
 - [ ] All ten boundary questions answer no.
 - [ ] `dependencies = []` is still empty and nothing under `src/lauren_di/` imports
       outside the standard library.
-- [ ] `nox -s ci` is green, and no gate was relaxed to get there.
+- [ ] `uv run nox` and `uv run nox -s ci` are green, and no gate was relaxed to get there.
 - [ ] New public names are in `__all__`, sorted, and in the PRD symbol table.
 - [ ] `docs/reference.md` and `llms-full.txt` are regenerated, never hand-edited.
 - [ ] New pages are in `nav`; every relative link resolves from the repository root.
