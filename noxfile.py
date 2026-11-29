@@ -10,7 +10,7 @@ Discoverability
     nox -l                          # every session, with its docstring
     nox                             # the default gate: lint, typecheck, tests, build_check, prek
     nox -s ci                       # everything CI runs
-    nox -s tests                    # 3.10 - 3.14 matrix, with the coverage floor
+    nox -s tests                    # 3.10 - 3.15 matrix, with the coverage floor
     nox -s tests -- -k scope -v     # extra arguments go to pytest after `--`
 
 Session vocabulary
@@ -98,7 +98,7 @@ PRDS_EVIDENCE_RUN_ALL = PRDS_EVIDENCE_DIR / "run_all.py"
 #: ``pyproject.toml`` must carry a ``Programming Language :: Python :: X.Y``
 #: classifier for each; ``tests/unit/test_noxfile_contract.py`` enforces both,
 #: so the three declarations cannot drift apart again (baseline B-5/B-16).
-SUPPORTED_PYTHONS = ["3.10", "3.11", "3.12", "3.13", "3.14"]
+SUPPORTED_PYTHONS = ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
 
 #: Default interpreter for single-version sessions: the newest supported one.
 #: Every ``python-version`` pin outside the matrix in ``.github/workflows/``
@@ -250,7 +250,7 @@ def _measured_suite(session: nox.Session, *reports: str) -> None:
 # ---------------------------------------------------------------------------
 @nox.session(python=SUPPORTED_PYTHONS)
 def tests(session: nox.Session) -> None:
-    """Run the whole suite on every supported interpreter (3.10 - 3.14), under the floor.
+    """Run the whole suite on every supported interpreter (3.10 - 3.15), under the floor.
 
     Branch coverage is measured and the ``[tool.coverage.report] fail_under`` floor
     is enforced on every interpreter, so the default gate refuses a coverage drop

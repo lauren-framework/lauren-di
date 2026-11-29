@@ -202,7 +202,7 @@ its own matcher against real `git check-ignore`.
 ## 7. Definition of done
 
 ```bash
-uv run nox       # lint, typecheck, tests 3.10–3.14 under the floor, build_check, prek
+uv run nox       # lint, typecheck, tests 3.10–3.15 under the floor, build_check, prek
 uv run nox -s ci # the above plus typing, examples, coverage, parity, llms_check,
                  # docs_contract, prds, prds_evidence and docs
 ```

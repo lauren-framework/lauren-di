@@ -48,7 +48,7 @@ recorded closure.
 ## Ground rules
 
 1. **Run `uv run nox` before proposing a patch, and `nox -s ci` before merging
-   one.** The default gate runs lint, typecheck (ty and mypy), the 3.10–3.14
+   one.** The default gate runs lint, typecheck (ty and mypy), the 3.10–3.15
    matrix with the coverage floor, the build and archive check, and the git
    hooks; `ci` adds the typing fixtures, examples, parity, the llms/docs/PRD
    corpus contracts and the docs build. A patch that fails either is not finished.
