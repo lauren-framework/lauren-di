@@ -95,6 +95,7 @@ src/lauren_di/
   _decorators.py     @injectable, @post_construct, @pre_destruct, InjectableMeta
   _scope.py          Scope, ResolutionScope (the request cache + teardown owner)
   _overrides.py      OverridePlan, ProviderOverride, building_with, ContextVar
+  _render.py         _describe: the leaf token renderer (keeps _container and _scope acyclic)
   _custom.py         Token, CustomProvider, use_value/use_class/use_factory/use_existing
   _errors.py         DIError hierarchy, stable `code` values, detail mappings
   types.py           Protocol-level typing helpers

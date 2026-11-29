@@ -390,7 +390,7 @@ def test_depends_has_exactly_one_subscription_path() -> None:
         "instance, so nothing reaches it (PRD 04 §5.2, goal #42)"
     )
     with pytest.raises(TypeError):
-        alias_type[_Sample]  # ty: ignore[not-subscriptable]
+        _ = alias_type[_Sample]  # ty: ignore[not-subscriptable]
 
 
 def test_depends_accepts_a_token_no_type_could_name() -> None:

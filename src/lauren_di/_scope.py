@@ -29,10 +29,11 @@ import weakref
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 
-# Intra-package split: ``_container`` owns the token renderer, and ``_scope``
-# reports teardown errors with the same labels.
-from ._container import _describe
 from ._errors import DestructError, LifecycleConfigError, LifecycleViolationError
+
+# Intra-package split: the token renderer lives in a leaf module so that
+# ``_container`` and ``_scope`` do not import each other.
+from ._render import _describe
 
 if TYPE_CHECKING:
     from . import DIContainer, Provider
@@ -267,10 +268,20 @@ class ResolutionScope:
     # reach the untyped variant and a conflicting declared type is reported by
     # both checkers.
     @overload
-    async def resolve(self, token: type[T], *, owning_module: type | None = None) -> T: ...
+    async def resolve(
+        self,
+        token: type[T],
+        *,
+        owning_module: type | None = None,
+    ) -> T: ...
 
     @overload
-    async def resolve(self, token: str | Token, *, owning_module: type | None = None) -> Any: ...
+    async def resolve(
+        self,
+        token: str | Token,
+        *,
+        owning_module: type | None = None,
+    ) -> Any: ...
 
     async def resolve(self, token: Any, *, owning_module: type | None = None) -> Any:
         """Resolve ``token`` with this scope's cache and values."""

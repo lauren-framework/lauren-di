@@ -37,12 +37,6 @@ __all__ = [
     "pre_destruct",
 ]
 
-#: Attribute set by :func:`injectable`; holds an :class:`InjectableMeta`.
-# ``X = X`` is the PEP 484 explicit-re-export idiom mypy's ``--strict`` needs
-# (``no_implicit_reexport``); pyright reads it as a constant redefinition, so the
-# directive below says "yes, on purpose".
-INJECTABLE_META = INJECTABLE_META
-
 #: Attribute set by :func:`post_construct` on a method.
 POST_CONSTRUCT = "__lauren_di_post_construct__"
 

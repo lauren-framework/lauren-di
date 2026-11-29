@@ -31,9 +31,8 @@ from typing import Any
 
 import pytest
 
-import lauren_di
 from helpers import run
-from lauren_di import DIContainer, Scope, injectable_meta
+from lauren_di import DIContainer, DIScopeViolationError, Scope, injectable_meta
 
 pytestmark = pytest.mark.integration
 
@@ -214,7 +213,7 @@ def test_request_scope_is_enforced_when_strict(executed: dict[str, Any]) -> None
     async def check() -> None:
         await container.resolve(executed["UserRepo"])
 
-    with pytest.raises(lauren_di.DIScopeViolationError):
+    with pytest.raises(DIScopeViolationError):
         run(check())
 
 

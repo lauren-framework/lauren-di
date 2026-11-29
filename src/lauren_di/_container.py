@@ -120,6 +120,8 @@ from ._errors import (
     UnresolvableParameterError,
 )
 from ._overrides import OverridePlan, ProviderOverride, active_override_plan
+from ._render import _describe
+from ._scope import ResolutionScope
 from ._typing import resolve_type_hints
 from .types import Grant, Scope
 
@@ -2400,14 +2402,6 @@ def _safe_class_hints(cls: type, *, include_extras: bool = False) -> dict[str, A
         return hints or dict(getattr(cls, "__annotations__", {}) or {})
 
 
-def _describe(target: Any) -> str:
-    """Pretty-name a class or function for error messages."""
-    name = getattr(target, "__name__", None)
-    if name is not None:
-        return str(name)
-    return str(target)
-
-
 def _module_name(module: type | None) -> str:
     """Render a domain for a message: the module's name, or ``<global>``.
 
@@ -3123,12 +3117,6 @@ def _filter_kwargs_for_signature(
     }
     return {k: v for k, v in kwargs.items() if k in accepted}
 
-
-# ``_scope`` imports ``_describe`` from this module, so importing it at the top
-# would be a cycle. Deferring it to the end of the module body is what keeps
-# ``DIContainer.scope``'s ``-> ResolutionScope`` annotation resolvable at runtime
-# (``typing.get_type_hints``) and not only under type checking.
-from ._scope import ResolutionScope  # noqa: E402  (deferred: see above)
 
 __all__ = [
     "INJECTABLE_META",
