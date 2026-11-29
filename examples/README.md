@@ -1,6 +1,6 @@
 # `lauren_di` examples
 
-Eleven self-contained programs, each demonstrating one distinct part of the
+Twelve self-contained programs, each demonstrating one distinct part of the
 library. They are deliberately small: every file is a single script with a
 module docstring stating the scenario, a `main()` coroutine, and an
 `if __name__ == "__main__"` entry point.
@@ -41,7 +41,7 @@ The commands in this file always use the first form, because that is the form
 the test suite runs and checks verbatim. No example reads the current working
 directory, so either is safe.
 
-## The eleven examples
+## The twelve examples
 
 | # | Example | What it demonstrates | Run |
 | --- | --- | --- | --- |
@@ -55,7 +55,8 @@ directory, so either is safe.
 | 8 | [08_explicit_scope_embedding.py](08_explicit_scope_embedding.py) | Driving a request scope by hand with `container.scope(values=...)`, with no framework anywhere. | `PYTHONPATH=. python examples/08_explicit_scope_embedding.py` |
 | 9 | [09_override_plans.py](09_override_plans.py) | `OverridePlan` and `building_with` for tests and feature flags: one build is overridden, the next is not. | `PYTHONPATH=. python examples/09_override_plans.py` |
 | 10 | [10_custom_provider_and_lifecycle.py](10_custom_provider_and_lifecycle.py) | A `use_factory` custom provider plus a generator provider, with `startup()` building and `shutdown()` tearing down. | `PYTHONPATH=. python examples/10_custom_provider_and_lifecycle.py` |
-| 11 | [host_unit_of_work.py](host_unit_of_work.py) | The PRD 09 §5.11 reference host adapter: one container, one `ResolutionScope` per unit of work, a streaming unit that closes after its last chunk, and a `shutdown()` tuple the host reads. | `PYTHONPATH=. python examples/host_unit_of_work.py` |
+| 11 | [11_custom_scope_ladder.py](11_custom_scope_ladder.py) | Your own ladder, `app > request > job > transaction`, declared with `ScopeSet` / `ScopeDef`: named levels with `scope(level=...)`, the order check, and a request-level instance owned by its node however deep it was first touched. | `PYTHONPATH=. python examples/11_custom_scope_ladder.py` |
+| 12 | [host_unit_of_work.py](host_unit_of_work.py) | The PRD 09 §5.11 reference host adapter: one container, one `ResolutionScope` per unit of work, a streaming unit that closes after its last chunk, and a `shutdown()` tuple the host reads. | `PYTHONPATH=. python examples/host_unit_of_work.py` |
 
 ## Pick the example closest to your problem
 
@@ -71,7 +72,8 @@ directory, so either is safe.
 | have no framework and must drive a scope yourself | 8 | `PYTHONPATH=. python examples/08_explicit_scope_embedding.py` |
 | need to fake a dependency in a test or behind a flag | 9 | `PYTHONPATH=. python examples/09_override_plans.py` |
 | have a value that is not a class — a factory or a generator | 10 | `PYTHONPATH=. python examples/10_custom_provider_and_lifecycle.py` |
-| are writing a host adapter — a framework, a CLI or a job runner | 11 | `PYTHONPATH=. python examples/host_unit_of_work.py` |
+| have lifetimes the three built-in scopes cannot name — `job`, `transaction`, your own enum | 11 | `PYTHONPATH=. python examples/11_custom_scope_ladder.py` |
+| are writing a host adapter — a framework, a CLI or a job runner | 12 | `PYTHONPATH=. python examples/host_unit_of_work.py` |
 
 ## The sixteen host apps
 
