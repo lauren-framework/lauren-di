@@ -192,6 +192,19 @@ framework copies the context. It may be an optimisation, never the only route.
 4. Never put a scope in a module-level variable, a class attribute or a default
    argument.
 
+## Which level a unit opens at
+
+The adapter owns *when* a scope opens and closes; the **application** owns which
+level of its ladder that is. An adapter therefore never spells a level name: the
+reference adapter's `HostUnit` opens `container.scope(level=...)` with the level it
+was given (`HostUnit(container, level="job")`) or, failing that, the one named by the
+`LAUREN_DI_UNIT_LEVEL` environment variable, and with neither it opens the ladder's
+narrowest node level, which is `request` on the default ladder. A worker that runs on
+an `app > request > job` ladder sets the variable to `job`; the sixteen host adapters
+need no change. A level the ladder does not have fails when the unit opens, with the
+known names in `detail["known"]`. See
+[Bring your own scope](bring-your-own-scope.md).
+
 ## The close point
 
 The close point is a property of the host's **transport**, not of its handler

@@ -73,7 +73,7 @@ ResolutionScope(
     origin: str = "scope",
     parent: ResolutionScope | None = None,
     max_depth: int | None = None,
-    level: ScopeLike | None = None,
+    level: object | None = None,
 )
 ```
 

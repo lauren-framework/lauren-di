@@ -182,18 +182,14 @@ class ResolutionScope:
         origin: str = "scope",
         parent: ResolutionScope | None = None,
         max_depth: int | None = None,
-        level: ScopeLike | None = None,
+        level: object | None = None,
     ) -> None:
         self._container = container
         self._parent = parent
         #: The ladder level this node opened at (PRD 16 §5.6). Omitted, it is the
         #: ladder's narrowest node level at a root and the parent's at a child.
-        self._level: ScopeLike = (
-            container._open_level(  # pyright: ignore[reportPrivateUsage]
-                level, None if parent is None else parent._level
-            )
-            if level is None
-            else level
+        self._level: ScopeLike = container._open_level(  # pyright: ignore[reportPrivateUsage]
+            level, None if parent is None else parent._level
         )
         self._depth: int = 1 if parent is None else parent._depth + 1
         # Values are a *copy*, taken once at creation: a child sees everything
@@ -312,12 +308,9 @@ class ResolutionScope:
                     "reason": "depth_exceeded",
                 },
             )
-        child_level = self._container._open_level(  # pyright: ignore[reportPrivateUsage]
-            level, self._level
-        )
         child = ResolutionScope(
             self._container,
-            level=child_level,
+            level=level,
             values=values,
             origin=self._origin,
             parent=self,

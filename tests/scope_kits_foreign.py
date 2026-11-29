@@ -30,8 +30,6 @@ class Kit:
     untracked: Any
     node: Any
     container: Any
-    #: A second node level that is *wider* than ``node``, when the ladder has one.
-    wide_node: Any | None = None
 
     def name_of(self, spelled: Any) -> str:
         """The ladder's own name for a scope the application spelt its own way."""
@@ -51,7 +49,6 @@ DEFS = Kit(
     untracked=_EPHEMERAL,
     node=_UNIT,
     container=_PROCESS,
-    wide_node=_SESSION,
 )
 
 

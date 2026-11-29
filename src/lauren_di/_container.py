@@ -1551,9 +1551,7 @@ class DIContainer:
                 f"max_depth must be at least 1, not {max_depth!r}",
                 detail={"max_depth": max_depth, "reason": "invalid_max_depth"},
             )
-        return ResolutionScope(
-            self, level=self._open_level(level, None), values=values, max_depth=limit
-        )
+        return ResolutionScope(self, level=level, values=values, max_depth=limit)
 
     def _alias_terminal(self, provider: Provider) -> Provider | None:
         """The provider a consumer edge through ``provider`` actually acquires.
