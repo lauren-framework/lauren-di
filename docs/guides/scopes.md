@@ -384,6 +384,111 @@ that subtree; it cannot widen it, and `max_depth=0` is a
 `LifecycleConfigError`. The limit is checked *before* anything is constructed,
 so an over-deep call costs nothing.
 
+## Custom levels
+
+`Scope` is the default ladder: `TRANSIENT < REQUEST < SINGLETON`. An application
+whose lifetimes are `app > request > job > transaction` does not subclass it (an
+`IntEnum` with members cannot be extended) and does not wait for a fourth built-in
+tier. It declares its own **ladder** and hands it to the container; the container
+reads a scope only through three attributes, so nothing about `Scope` constrains it.
+
+| Attribute | Meaning |
+| --- | --- |
+| `name` | unique within the ladder; what every message, `detail` payload and log line shows |
+| `rank` | an `int`; **rises with lifetime**, so a consumer may depend on a provider of equal or higher rank, never lower. Ranks need not be contiguous |
+| `carrier` | where an instance lives: `Carrier.CONTAINER` (one per container, torn down by `shutdown()`), `Carrier.NODE` (one per open scope of that level, torn down when it closes) or `Carrier.NONE` (never cached) |
+
+<!-- docs-contract: run -->
+```python
+import asyncio
+
+from lauren_di import Carrier, DIContainer, ScopeDef, ScopeSet, injectable, pre_destruct
+
+AppScopes = ScopeSet(  # narrowest first
+    ScopeDef("transient", 0, Carrier.NONE),
+    ScopeDef("transaction", 1, Carrier.NODE),
+    ScopeDef("job", 2, Carrier.NODE),
+    ScopeDef("request", 3, Carrier.NODE),
+    ScopeDef("app", 4, Carrier.CONTAINER),
+)
+closed: list[str] = []
+
+
+@injectable(scope=AppScopes["request"])
+class Session:
+    @pre_destruct
+    def close(self) -> None:
+        closed.append("session")
+
+
+@injectable(scope=AppScopes["job"])
+class UnitOfWork:
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+
+async def main() -> None:
+    container = DIContainer(scopes=AppScopes)
+    container.register(Session)
+    container.register(UnitOfWork)
+
+    async with container.scope(level="request") as request:
+        async with request.scope(level="job") as job:
+            uow = await job.resolve(UnitOfWork)
+            assert job.level.name == "job" and request.level.name == "request"
+            assert uow.session is await request.resolve(Session)  # owned by the request
+        assert closed == []  # closing the job tore down nothing of the request's
+    assert closed == ["session"]
+
+
+asyncio.run(main())
+```
+
+What `level=` does, and what it refuses:
+
+| Rule | Behaviour |
+| --- | --- |
+| `container.scope()` | opens the ladder's narrowest `Carrier.NODE` level (`request` on the default ladder), exactly as before |
+| `scoped.scope()` | an unnamed child opens at its **parent's own level**, so `scoped.scope().scope()` nests to any depth |
+| `scoped.scope(level="job")` | the child must be **strictly narrower** than its parent, else `LifecycleConfigError(reason="level_order")`, before anything is constructed |
+| `scope(level="app")` | only a node level can be opened; a `CONTAINER` or `NONE` level is `level_not_node`, because the container owns `app` |
+| `scoped.level` | the node's ladder level; `depth` stays the raw count, and `max_scope_depth` stays the backstop for a valid order repeated too deep |
+
+### Which node owns an instance
+
+A node-carried instance is cached at the **nearest ancestor-or-self whose level is the
+level its provider declares**, not at whichever node happened to ask. A
+`request`-level `Session` first touched inside a `transaction` is built once, owned by
+the request, and survives the transaction and the job closing. Asking for a provider
+whose level is not open anywhere up the chain (a `job` provider from a bare `request`
+node) is `LifecycleViolationError(reason="level_not_open")`, never an uncached
+transient. On the default ladder there is one node level and an unnamed child inherits
+it, so this is exactly the behaviour of [nested scopes](#nested-scopes).
+
+### Unknown scopes are refused
+
+The ladder validates every scope at `register()`, not at decoration. A scope that is
+not one of the container's levels (a foreign `IntEnum` member, a level of another
+ladder) raises `LifecycleConfigError(reason="unknown_scope")` with the known names in
+`detail["known"]`; before PRD 16 it was accepted, cached nowhere and torn down never.
+To use an enum you already have, or a library's own scope type, see
+[Bring your own scope](bring-your-own-scope.md).
+
+### `strict_request_scope` on a custom ladder
+
+`strict_request_scope=True` keeps its name and means "resolving a node-carried
+provider outside any open scope is an error". On the default ladder that is `request`.
+On a ladder with no `request` member it applies to every `Carrier.NODE` level, and the
+error names the provider's own level (`detail["level"]`).
+
+### Deprecations
+
+| Deprecated | Use instead | Removed |
+| --- | --- | --- |
+| `Scope.label` | `scope.name` (or `str(scope)`; they already agree) | next major |
+| `max_scope_depth` as *the* way to bound nesting | `scope(level=...)` and the ladder's order; keep the cap as a backstop | not removed |
+| `scope is Scope.SINGLETON` in your own code | `scope.carrier is Carrier.CONTAINER` | next major |
+
 ## Aliases are transparent to scope validation
 
 An alias registered with `container.register_alias(token, existing)` has no
@@ -536,6 +641,8 @@ thread-safety or de-duplication guarantee.
 ## See also
 
 - [providers](providers.md) — the registration kinds that produce these scopes.
+- [bring your own scope](bring-your-own-scope.md) — an enum or a library's scope
+  type as a ladder, and aliases.
 - [errors](../errors.md) — codes and `detail` payloads.
 - [concurrency](../concurrency.md) — what the caches do and do not guarantee
   under parallel resolution.

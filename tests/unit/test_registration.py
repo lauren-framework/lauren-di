@@ -302,7 +302,7 @@ def test_use_factory_rejects_a_transient_generator() -> None:
         )
 
     assert caught.value.detail == {"provider": "pool"}
-    assert "cannot use Scope.TRANSIENT" in caught.value.message
+    assert "cannot use the transient scope" in caught.value.message
 
 
 def test_use_factory_leaves_a_plain_factory_alone() -> None:

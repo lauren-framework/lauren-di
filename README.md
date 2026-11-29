@@ -84,6 +84,10 @@ no module-graph compiler. It is built on these ideas:
   discovered by import side effects.
 - **Typed scopes.** `Scope.TRANSIENT < Scope.REQUEST < Scope.SINGLETON`, with a
   compile-time rule that a consumer may not outlive the instance it receives.
+- **Extensible scopes.** Declare your own ladder (`ScopeSet` of `ScopeDef`s, or
+  `ScopeSet.from_enum(...)` over an enum you already have) and open a scope at a
+  named level with `container.scope(level=...)`; `Scope` stays the default
+  three-level ladder and nothing is added to it.
 - **Scope contexts.** `async with container.scope() as scope:` owns a request
   cache and tears its instances down on exit.
 - **Lifecycle hooks.** `@post_construct` / `@pre_destruct`, fired in MRO order.
@@ -220,6 +224,8 @@ Everything ships in this repository, and the same pages are published at
   class-body injection, `Token` bindings, multi-bindings.
 - [Scopes and lifecycle](docs/guides/scopes.md) — the scope ordering, request
   caches, `@post_construct` / `@pre_destruct`.
+- [Bring your own scope](docs/guides/bring-your-own-scope.md) — your own ladder,
+  an enum you already have, a library's own scope type.
 - [Custom providers](docs/guides/custom-providers.md) — `use_value`,
   `use_class`, `use_factory`, `use_existing`.
 - [Testing and overrides](docs/guides/testing.md) — per-build `OverridePlan`s,

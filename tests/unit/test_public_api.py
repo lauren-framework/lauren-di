@@ -1,7 +1,7 @@
 """§10 row 1 — the public surface is exactly the documented surface.
 
 ``__all__`` is a contract, so this test does not restate it. A test that carries
-its own copy of the 38 names only proves that two lists in the same repository
+its own copy of the 42 names only proves that two lists in the same repository
 agree, and it passes happily while the PRDs and the package drift apart in
 lockstep. Instead the expected set is *derived* from the documents that define
 it, using the rule PRD 01 §5.3's preamble states (amended so the set is
@@ -19,7 +19,7 @@ consequences worth knowing:
 
 * a name added to ``__init__.py`` alone fails (it is in no PRD), and a name
   added to a PRD alone fails (it is not exported) — the contract is symmetric;
-* the numbers the preamble asserts (``38``, ``25``, ``12``) are checked against
+* the numbers the preamble asserts (``42``, ``29``, ``12``) are checked against
   what the parser actually finds, so the prose cannot drift from its sources.
 
 §5.3.6 is the other half of "no more, no less": it names symbols that are
@@ -207,7 +207,7 @@ def test_all_has_the_documented_number_of_names() -> None:
 
 
 def test_the_preambles_stated_counts_match_its_sources() -> None:
-    """The prose's 38/25/12 must be what the parser actually finds."""
+    """The prose's 42/29/12 must be what the parser actually finds."""
     counts = _preamble_counts()
     assert len(SECTION_5_3) == counts["section"], (
         f"§5.3 says {counts['section']} names, its Symbol tables hold {len(SECTION_5_3)}"

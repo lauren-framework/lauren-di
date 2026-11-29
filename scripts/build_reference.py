@@ -54,7 +54,10 @@ PACKAGE = pathlib.Path(lauren_di.__file__).resolve().parent
 #: this is a partition of ``lauren_di.__all__``, so a new export cannot be added
 #: without deciding where it is documented.
 GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("Container and scopes", ("DIContainer", "ResolutionScope", "Scope")),
+    (
+        "Container and scopes",
+        ("DIContainer", "ResolutionScope", "Scope", "Carrier", "ScopeLike", "ScopeDef", "ScopeSet"),
+    ),
     (
         "Declarations",
         (
@@ -140,7 +143,67 @@ asyncio.run(main())
 from lauren_di import Scope
 
 assert list(Scope) == [Scope.TRANSIENT, Scope.REQUEST, Scope.SINGLETON]
-assert Scope.SINGLETON.label == "singleton"
+assert Scope.SINGLETON.name == "singleton"
+assert Scope.SINGLETON.label == Scope.SINGLETON.name  # `label` is a deprecated alias
+""",
+    "Carrier": """\
+from lauren_di import Carrier, Scope
+
+assert Scope.SINGLETON.carrier is Carrier.CONTAINER
+assert Scope.REQUEST.carrier is Carrier.NODE
+assert Scope.TRANSIENT.carrier is Carrier.NONE
+""",
+    "ScopeLike": """\
+from typing import NamedTuple
+
+from lauren_di import Carrier, Scope, ScopeDef, ScopeLike
+
+
+class Mine(NamedTuple):  # a downstream type: three attributes, no lauren_di base class
+    name: str
+    rank: int
+    carrier: Carrier
+
+
+assert isinstance(Mine("unit", 1, Carrier.NODE), ScopeLike)
+assert isinstance(ScopeDef("job", 2, Carrier.NODE), ScopeLike)
+assert isinstance(Scope.REQUEST, ScopeLike)
+""",
+    "ScopeDef": """\
+from lauren_di import Carrier, ScopeDef
+
+job = ScopeDef("job", 2, Carrier.NODE)
+assert (job.name, job.rank, job.carrier) == ("job", 2, Carrier.NODE)
+assert str(job) == "job"
+""",
+    "ScopeSet": """\
+import asyncio
+
+from lauren_di import Carrier, DIContainer, ScopeDef, ScopeSet, injectable
+
+ladder = ScopeSet(
+    ScopeDef("transient", 0, Carrier.NONE),
+    ScopeDef("job", 1, Carrier.NODE),
+    ScopeDef("request", 2, Carrier.NODE),
+    ScopeDef("app", 3, Carrier.CONTAINER),
+)
+assert ladder["job"].rank == 1 and ladder.default is ladder["app"]
+
+
+@injectable(scope=ladder["job"])
+class UnitOfWork:
+    pass
+
+
+async def main() -> None:
+    container = DIContainer(scopes=ladder)
+    container.register(UnitOfWork)
+    async with container.scope(level="job") as job:
+        assert job.level is ladder["job"]
+        assert await job.resolve(UnitOfWork) is await job.resolve(UnitOfWork)
+
+
+asyncio.run(main())
 """,
     "injectable": """\
 from lauren_di import Scope, injectable
@@ -398,7 +461,10 @@ def _annotation(value: object) -> str | None:
 def _default(value: object) -> str:
     """Render one default value, including the dataclass ``<factory>`` sentinel."""
     if isinstance(value, enum.Enum):
-        return f"{type(value).__name__}.{value.name}"
+        # ``__members__`` rather than ``value.name``: ``Scope.name`` is the lower-case
+        # ladder name (PRD 16 §5.1), not the member's spelling in source.
+        member = next(key for key, item in type(value).__members__.items() if item is value)
+        return f"{type(value).__name__}.{member}"
     if isinstance(value, str):
         return f'"{value}"'
     if repr(value) == "<factory>":
@@ -421,6 +487,8 @@ def _signature(name: str, obj: object) -> str | None:
     """``name(params) -> ret`` from introspection, or ``None`` when it has no call form."""
     if inspect.isclass(obj) and issubclass(obj, enum.Enum):
         return None
+    if inspect.isclass(obj) and getattr(obj, "_is_protocol", False):
+        return None  # a structural protocol has no call form to document
     if inspect.isclass(obj) and "__init__" not in vars(obj) and not dataclasses.is_dataclass(obj):
         # An error leaf, an alias holder, or a class that inherits its constructor.
         return None

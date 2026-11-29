@@ -129,6 +129,7 @@ markers = [
     "unit: one component in isolation, no event-loop plumbing beyond a single call",
     "integration: several components wired together, including lifecycle and overrides",
     "packaging: builds the distribution and inspects the wheel it produces",
+    "downstream: a consumer-side program that uses only the public API, in-process or against the installed wheel",
 ]
 
 # ---------------------------------------------------------------------------

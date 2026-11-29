@@ -368,6 +368,12 @@ because a caller handling `MissingProviderError` must be able to tell them apart
 are how. Rows 30 and 31 are the two *validation* shapes of the same leaf that a caller must also tell
 apart, and they use `reason` for exactly that.
 
+PRD 16 adds three `reason` values to `LifecycleConfigError` (`invalid_ladder` with `ranks`, `names`,
+`problem`; `unknown_scope` with `scope`, `known`, and `aliases` when the ladder holds any; `level_order`
+with `parent_level`, `level`; plus `level_not_node` with `level`, `carrier`) and one to
+`LifecycleViolationError` (`level_not_open` with `provider_level`, `open_levels`); the two scope keys of
+`DIScopeViolationError` become ladder level **names**. No leaf is added or removed (PRD 16 §5.8, §7).
+
 #### 5.6.3 Per-leaf notes that the table cannot carry
 
 **`MissingProviderError` is the only leaf with seven triggers.** The four validation/registration
@@ -741,6 +747,7 @@ promised, and where this document agrees, tightens or amends it.
 | PRD 03 §6.3 | `DIScopeViolationError` has two shapes, four keys and two keys | Confirmed, rows 20–21 |
 | PRD 03 §6.3 | `LifecycleViolationError` carries `state` | Confirmed, row 28 |
 | PRD 03 §6.3 | `DestructError` carries `class`, `stage`, `origin`, `cause` | Confirmed, row 29 |
+| PRD 16 §7 | `LifecycleConfigError` gains `invalid_ladder`, `unknown_scope`, `level_order`, `level_not_node`; `LifecycleViolationError` gains `level_not_open`; `DIScopeViolationError` names ladder levels | Confirmed, §5.6.2 preamble; no leaf is added |
 | PRD 04 §7 | ambiguity/duplicate `detail` keys; `{"parameter","token","hint"}` for `UnresolvableParameterError` | **Amended**: the keys are `target`, `param`, `hint` — the shape PRD 02 §6.2 and the reference already use (row 22) |
 
 Two amendments touch documents that are already verified. Both are recorded as decisions (D-35 covers

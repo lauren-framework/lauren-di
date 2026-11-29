@@ -99,9 +99,15 @@ class HostAdapter:
     so no ambient state is involved (IC-3, IC-4).
     """
 
-    def __init__(self, container: DIContainer) -> None:
-        """Bind the adapter to a built, not-yet-started container."""
+    def __init__(self, container: DIContainer, level: object | None = None) -> None:
+        """Bind the adapter to a built, not-yet-started container.
+
+        ``level`` is the ladder level each unit opens at, from the host's
+        configuration (PRD 16 §5.11.5); ``None`` is the ladder's narrowest node
+        level, ``request`` on the default ladder. The adapter never names one.
+        """
         self.container = container
+        self.level = level
         self.errors: list[Any] = []
 
     async def start(self) -> None:
@@ -137,7 +143,7 @@ class Unit:
 
     async def __aenter__(self) -> ResolutionScope:
         """Open exactly one scope, after the host bound its own state."""
-        self.scope = self._adapter.container.scope(values=self._values)
+        self.scope = self._adapter.container.scope(level=self._adapter.level, values=self._values)
         return await self.scope.__aenter__()
 
     async def __aexit__(self, *exc_info: Any) -> bool:

@@ -36,12 +36,12 @@ SUBSECTIONS = prd_examples.subsections()
 CHECKED = [example for example in EXAMPLES if prd_examples.is_checked(example)]
 RUNNABLE = [example for example in CHECKED if prd_examples.is_runnable(example)]
 
-#: §5.4 currently has one ``####`` subsection per example group, and 22 blocks.
+#: §5.4 currently has one ``####`` subsection per example group, and 24 blocks.
 #: These numbers are pinned: deleting a subsection (and with it the only test of
 #: its behaviour) must be a deliberate PRD change, not a silent one.
-EXPECTED_SUBSECTIONS = 22
-EXPECTED_BLOCKS = 22
-EXPECTED_RUN_BLOCKS = 22
+EXPECTED_SUBSECTIONS = 24
+EXPECTED_BLOCKS = 24
+EXPECTED_RUN_BLOCKS = 24
 
 #: The whole corpus: every PRD page, every python block. Compilation and marker
 #: discipline belong to ``prds/check_consistency.py``'s ``blocks`` check
@@ -58,8 +58,8 @@ CORPUS = {page.name: prd_examples.collect_page(page) for page in CORPUS_PAGES}
 #: edit. ``prds/check_consistency.py`` prints the same split as an ``ok`` line,
 #: so the two gates agree on the shape rather than each trusting its own count.
 EXPECTED_CORPUS_PAGES = 16
-EXPECTED_CORPUS_BLOCKS = 131
-EXPECTED_CORPUS_RUN_BLOCKS = 34
+EXPECTED_CORPUS_BLOCKS = 133
+EXPECTED_CORPUS_RUN_BLOCKS = 36
 EXPECTED_CORPUS_UNMARKED = 0
 
 #: A miniature section exercising every marker the contract understands.
@@ -119,7 +119,7 @@ def test_inventory_is_reported(capsys: pytest.CaptureFixture[str]) -> None:
 
     assert capsys.readouterr().out.strip() == report
     assert report == (
-        "22 block(s) collected, 22 checked, 22 marked run, across 22 of 22 subsection(s)"
+        "24 block(s) collected, 24 checked, 24 marked run, across 24 of 24 subsection(s)"
     )
 
 
@@ -265,7 +265,7 @@ def test_run_marked_blocks_execute_in_file_order() -> None:
 def test_the_corpus_census_is_the_one_this_module_executes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The corpus's shape, pinned: 131 blocks over 16 pages, 34 of them executed.
+    """The corpus's shape, pinned: 133 blocks over 16 pages, 36 of them executed.
 
     The census is the claim this module makes about itself — every ``run`` block
     in every PRD executes here, and nothing else is expected to. ``prds/
@@ -288,7 +288,7 @@ def test_the_corpus_census_is_the_one_this_module_executes(
         == EXPECTED_CORPUS_RUN_BLOCKS
     )
     assert report == (
-        "131 python block(s) in 16 page(s): 34 marked run, 97 fragment/skip, 0 unmarked"
+        "133 python block(s) in 16 page(s): 36 marked run, 97 fragment/skip, 0 unmarked"
     )
 
 

@@ -43,6 +43,7 @@ import sys
 from dataclasses import dataclass
 
 import pytest
+
 from wheel_venv import FreshInstall
 
 pytestmark = pytest.mark.packaging
@@ -91,7 +92,7 @@ EXPECTED_MODULES = frozenset(
 #: Absolute ``import``/``from`` statements in those modules (relative imports are
 #: intra-package and skipped), so a parser regression that silently drops imports
 #: fails here instead of passing an empty graph.
-EXPECTED_ABSOLUTE_IMPORT_SITES = 55
+EXPECTED_ABSOLUTE_IMPORT_SITES = 62
 
 #: Report what importing the installed wheel pulls in, and whether the optional
 #: dependency is even present.

@@ -202,6 +202,11 @@ Contract:
 | Identity | `Scope.SINGLETON is Scope.SINGLETON`; comparisons against `int` work (`Scope.REQUEST == 1`) — that is what `IntEnum` buys and it is relied on by stored metadata |
 | Membership | Exactly these three members in v1; a fourth is a breaking change to the ordering rule |
 
+`Scope` is the **default ladder** of the scope protocol in PRD 16 (`ScopeLike`: `name`, `rank`, `carrier`).
+It keeps every claim above and gains `.rank` and `.carrier`; `.name` is the lower-case name that `.label`
+returns, and `.label` stays as a deprecated alias of it (PRD 16 §5.2, §5.9). An application that needs more
+levels than these three declares its own `ScopeSet` instead of extending this enum (PRD 16 §5.3).
+
 What "width" means operationally:
 
 | Scope | Instance count | Cache | Teardown |
@@ -218,7 +223,10 @@ What "width" means operationally:
 reject  iff  consumer.scope > dependency.scope
 ```
 
-Read out in words: a consumer may depend on anything **as wide as or wider than** itself. A
+Read out in words: a consumer may depend on anything **as wide as or wider than** itself. On a
+ladder other than the default one the comparison is the same, made on `rank` of the container's own
+levels (PRD 16 §5.1, §5.8): `consumer.rank > dependency.rank` is the rejection.
+ A
 narrower dependency inside a wider consumer would have to outlive its own lifetime — a singleton
 holding a request-scoped instance would promote it to a singleton and leak it past the request that
 owns it.
@@ -330,6 +338,7 @@ asyncio.run(main())
 | `values` | `Mapping[Any, Any]` | Read-only view of the seeds passed to `container.scope(values=...)`. A token found here is returned as-is by `resolve`, and satisfies a constructor parameter of that type (D-8/D-13) |
 | `parent` | `ResolutionScope \| None` | The scope this one was opened from, `None` for a root scope (PRD 15 §5.2) |
 | `depth` | `int` | How many levels deep this scope sits; a root scope is `1` (PRD 15 §5.2) |
+| `level` | `ScopeLike` | The ladder level this node opened at: the ladder's narrowest node level at a root, the parent's own level for an unnamed child, or the one `scope(level=...)` named (PRD 16 §5.6) |
 | `scope` | `scope(*, values: Mapping[Any, Any] \| None = None, max_depth: int \| None = None) -> ResolutionScope` | Opens a child scope that reads through to this one (PRD 15 §5.3) |
 | `child_scopes` | `child_scopes() -> tuple[ResolutionScope, ...]` | The child scopes opened from this one that nobody has closed yet (PRD 15 §5.7) |
 | `closed` | `bool` | `False` until the scope closes, `True` after; the reference spells this `active`, with the opposite sense |

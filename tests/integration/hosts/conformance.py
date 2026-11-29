@@ -245,7 +245,7 @@ def c12_the_adapter_lives_outside_the_library(app: str) -> None:
         f"lauren_di imports host framework module(s): {sorted(imported & HOST_FRAMEWORKS)}"
     )
     exported = set(__import__("lauren_di").__all__)
-    assert len(exported) == 38, f"lauren_di exports {len(exported)} names, not 38"
+    assert len(exported) == 42, f"lauren_di exports {len(exported)} names, not 42"
     assert not exported & HOST_FRAMEWORKS, (
         f"__all__ gained a host-specific name: {sorted(exported & HOST_FRAMEWORKS)}"
     )
