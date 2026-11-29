@@ -71,12 +71,19 @@ def test_the_workflow_can_upload_results(workflow: str) -> None:
 
 
 def test_the_workflow_runs_the_official_actions(workflow: str) -> None:
-    """Both halves must be the real ``codeql-action`` steps, at a pinned major."""
-    assert re.search(r"github/codeql-action/init@v\d+", workflow), (
-        "the workflow must initialize with `github/codeql-action/init@vN`"
+    """Both halves must be the real ``codeql-action`` steps, pinned.
+
+    A pin is a major tag (``@v4``) or a full commit SHA (``@<40 hex>``, with the
+    version in a trailing comment, which the ``workflow`` fixture strips). The
+    SHA is the stronger form and the one ``test_noxfile_contract.py`` requires of
+    every third-party action in this repository.
+    """
+    pin = r"(?:v\d+|[0-9a-f]{40})\b"
+    assert re.search(rf"github/codeql-action/init@{pin}", workflow), (
+        "the workflow must initialize with `github/codeql-action/init@<pin>`"
     )
-    assert re.search(r"github/codeql-action/analyze@v\d+", workflow), (
-        "the workflow must analyze with `github/codeql-action/analyze@vN`"
+    assert re.search(rf"github/codeql-action/analyze@{pin}", workflow), (
+        "the workflow must analyze with `github/codeql-action/analyze@<pin>`"
     )
 
 

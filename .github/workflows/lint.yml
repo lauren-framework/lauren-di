@@ -1,11 +1,13 @@
 name: lint
 
+# Reusable for the same reason as tests.yml: release.yml re-runs these gates on the tag.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
   group: lint-${{ github.workflow }}-${{ github.ref }}
@@ -14,73 +16,104 @@ concurrency:
 permissions:
   contents: read
 
+# The flags live in the nox sessions, so local runs, hooks and CI cannot drift.
 jobs:
   lint:
-    name: ruff check
+    name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
-      - run: nox -s lint
-
-  format:
-    name: ruff format --check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
-      - run: nox -s format
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      # `ruff check` and `ruff format --check` in one session; it never writes.
+      - name: Run the lint session
+        run: uv run --extra dev nox -s lint
 
   typecheck:
-    name: mypy
+    name: typecheck
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
-      - run: nox -s typecheck
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - name: Run the typecheck session
+        run: uv run --extra dev nox -s typecheck
+
+  prek:
+    name: prek
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      # Runs the git hooks themselves over the whole tree, so a hook nobody runs
+      # locally (or a commit made with --no-verify) is still enforced here.
+      - name: Run the prek session
+        run: uv run --extra dev nox -s prek
 
   llms-check:
     name: llms-full.txt documents every public symbol
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
-      - run: nox -s llms_check
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - run: uv run --extra dev nox -s llms_check
 
   docs-contract:
     name: docs contract
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
       # Nav integrity, every python block compiles, `run` blocks execute, and
       # every name in lauren_di.__all__ has a section in docs/reference.md.
-      - run: nox -s docs_contract
+      - run: uv run --extra dev nox -s docs_contract
 
   prds:
     name: PRD corpus consistency
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
       # `prds/check_consistency.py` cross-checks the corpus: README<->disk index
       # parity, the ten-section template, every relative link, every `PRD NN`
       # citation (the document must exist on disk, and a cited section must be a
@@ -89,11 +122,12 @@ jobs:
       # `prds/evidence/01-conformance-baseline.md` pointing at the goal that
       # actually closed each divergence. Nothing ran it before goal #36, which is
       # exactly how a silent off-by-one survived in that table.
-      - run: nox -s prds
+      - run: uv run --extra dev nox -s prds
 
   prds-evidence:
     name: PRD evidence probes and E-nnn citations
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       # The probes measure the *reference* checkout, so this job clones the same
       # commit `tests.yml`'s parity job pins: every recorded transcript carries the
@@ -104,11 +138,14 @@ jobs:
       REFERENCE_REPO: https://github.com/lauren-framework/lauren-framework.git
       REFERENCE_SHA: 0009d4398d0be12ce02fc416520802e6c1f05531
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           python-version: "3.14"
-      - run: python -m pip install "nox>=2024.4.15"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
       # `prds/evidence/run_all.py` expects the checkout at
       # `<workspace>/../lauren-framework`, the same path `tests/parity/conftest.py`
       # uses, which is outside `GITHUB_WORKSPACE` and so cannot be an
@@ -126,7 +163,5 @@ jobs:
           git -C "${GITHUB_WORKSPACE}/../lauren-framework" checkout --quiet "${REFERENCE_SHA}"
       # `--check` re-runs all 23 probes, diffs each transcript against the recorded
       # one under `prds/evidence/output/`, and fails when a cited `E-nnn` id is
-      # emitted by no probe. Nothing ran it before goal #48: the citation chain
-      # PRDs 02-08 rest on could rot after any probe or PRD edit, and no gate
-      # would have noticed. It takes ~15 s and writes nothing.
-      - run: nox -s prds_evidence
+      # emitted by no probe. It takes ~15 s and writes nothing.
+      - run: uv run --extra dev nox -s prds_evidence
