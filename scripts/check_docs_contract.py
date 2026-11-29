@@ -73,6 +73,7 @@ import sys
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
+from types import CodeType
 
 ROOT = Path(__file__).resolve().parent.parent
 MKDOCS = ROOT / "mkdocs.yml"
@@ -529,7 +530,7 @@ def check_blocks(*, execute: bool) -> list[Violation]:
     return violations
 
 
-def _run_block(block: Block, code: object, namespace: dict[str, object]) -> list[Violation]:
+def _run_block(block: Block, code: CodeType, namespace: dict[str, object]) -> list[Violation]:
     """Execute one ``run`` block in ``namespace``."""
     try:
         result = eval(code, namespace)

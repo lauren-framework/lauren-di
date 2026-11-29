@@ -24,6 +24,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a 2,000-level chain resolves and closes without touching the interpreter's
   stack.
 
+### Changed
+
+- `ResolutionScope.__aexit__` is annotated `-> Literal[False]` instead of `-> bool`.
+  It always returned `False` and never swallowed an exception; the narrower type says
+  so, which lets a type checker see that a `return` inside `async with scope:` ends the
+  function. It still satisfies `AsyncContextManager`, so no caller changes.
+- The package moved to a `src/` layout and the build back end is now Hatchling
+  (`src/lauren_di`). The import name, the wheel contents and the public API are
+  unchanged; the sdist now contains exactly `src/lauren_di`, `LICENSE`, `README.md`,
+  `CHANGELOG.md` and `pyproject.toml`.
+- Contributor tooling: `ty` replaces `pyright` as the second type checker (mypy
+  `--strict` stays), `prek` runs the git hooks, `uv` creates the nox environments, and
+  the nox sessions follow the `python-project` standard names
+  (`tests_unit` / `tests_integration` with `unit` / `integration` kept as aliases;
+  `format` now writes and `format_check` checks). See `AGENTS.md` for the full list and
+  the recorded deviations.
+
 ### Documentation
 
 - `prds/16-extensible-scopes.md` specifies **extensible scopes**: `ScopeDef` /

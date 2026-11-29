@@ -103,7 +103,7 @@ from ._custom import (
     Token,
     # Intra-package split: ``_custom`` owns the marker type, ``_container``
     # reads it. Private by design, shared by construction.
-    _InjectMarker,  # pyright: ignore[reportPrivateUsage]
+    _InjectMarker,
 )
 from ._errors import (
     CircularDependencyError,
@@ -907,7 +907,7 @@ class DIContainer:
         # Runtime guard: the annotation says ``type``, but ``register_class`` is
         # reachable from untyped code and the error below names the offender far
         # better than the ``AttributeError`` that would otherwise escape.
-        if not isinstance(cls, type):  # pyright: ignore[reportUnnecessaryIsInstance]
+        if not isinstance(cls, type):
             raise UnresolvableParameterError(
                 f"register_class expected a class; got {cls!r}",
             )
@@ -2083,7 +2083,11 @@ class DIContainer:
             # implementation is a real Python class. Pick the right
             # one to pass to the constructor.
             target = provider.factory if provider.provider_kind == "class" else provider.cls
-            instance = await _construct_class(target, kwargs, field_values)  # type: ignore[arg-type]
+            instance = await _construct_class(
+                target,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+                kwargs,
+                field_values,
+            )
         else:
             # Function provider: call the factory; the return value IS
             # the dependency. ``await`` if it returns a coroutine.
@@ -2094,9 +2098,9 @@ class DIContainer:
                 # contract (lambdas, lambdas with renamed params, and
                 # named functions all work identically).
                 positional = [kwargs[n] for n in provider.positional_arg_names]
-                result = factory(*positional)  # type: ignore[misc]
+                result = factory(*positional)  # type: ignore[misc]  # ty: ignore[not-callable]
             else:
-                result = factory(**kwargs)  # type: ignore[misc]
+                result = factory(**kwargs)  # type: ignore[misc]  # ty: ignore[not-callable]
             if provider.is_generator_provider:
                 # Generator provider: advance to the yield point (setup),
                 # wrap so teardown runs when the scope ends via aclose().
@@ -2267,7 +2271,7 @@ def _named_hook(cls: type, name: str) -> Callable[..., Any] | None:
 
 async def _invoke_hook(instance: Any, hook: Callable[..., Any]) -> None:
     """Invoke a lifecycle hook bound to ``instance``, awaiting it if needed."""
-    bound = getattr(instance, hook.__name__)
+    bound = getattr(instance, hook.__name__)  # ty: ignore[missing-attribute]
     result = bound()
     if inspect.isawaitable(result):
         await result
@@ -2323,7 +2327,7 @@ def _safe_type_hints(fn: Callable[..., Any], *, include_extras: bool = True) -> 
 
     # ``sys._getframe`` is private CPython API and the only way to read the
     # caller's locals; this package supports CPython only (PRD 01 §5.1).
-    frame = sys._getframe(1)  # pyright: ignore[reportPrivateUsage]
+    frame = sys._getframe(1)
     merged_locals: dict[str, Any] = {}
     while frame is not None:
         for k, v in frame.f_locals.items():
@@ -2373,7 +2377,7 @@ def _safe_class_hints(cls: type, *, include_extras: bool = False) -> dict[str, A
 
     # ``sys._getframe`` is private CPython API and the only way to read the
     # caller's locals; this package supports CPython only (PRD 01 §5.1).
-    frame = _sys._getframe(1)  # pyright: ignore[reportPrivateUsage]
+    frame = _sys._getframe(1)
     merged_locals: dict[str, Any] = {}
     while frame is not None:
         for k, v in frame.f_locals.items():
@@ -2577,7 +2581,7 @@ def _resolve_class_signature_hints(cls: type, sig: inspect.Signature) -> inspect
     localns: dict[str, Any] = {}
     # ``sys._getframe`` is private CPython API and the only way to read the
     # caller's locals; this package supports CPython only (PRD 01 §5.1).
-    frame = _sys._getframe(1)  # pyright: ignore[reportPrivateUsage]
+    frame = _sys._getframe(1)
     while frame is not None:
         for k, v in frame.f_locals.items():
             localns.setdefault(k, v)
@@ -2897,7 +2901,7 @@ def _structural_protocol_providers(
     for p in providers.values():
         # ``Provider.cls`` is annotated ``type`` for compatibility but holds
         # string and ``Token`` keys at runtime (see the class docstring).
-        if not isinstance(p.cls, type):  # pyright: ignore[reportUnnecessaryIsInstance]
+        if not isinstance(p.cls, type):
             continue
         if id(p) in seen:
             # One row can be reachable under several tokens (``provides=[T]``
@@ -2998,12 +3002,11 @@ def _callable_default_map(provider: Provider) -> dict[str, bool]:
     if provider.provider_kind in ("value", "factory", "existing"):
         return {}
     target: Any
-    if provider.is_function_provider:
-        target = provider.factory
-    elif provider.provider_kind == "class":
-        # use_class: the bound class lives on ``factory``; ``cls`` is
-        # the token (which may be a string). Use the bound class for
-        # signature introspection.
+    if provider.is_function_provider or provider.provider_kind == "class":
+        # A function provider introspects its factory; ``use_class`` keeps the
+        # bound class on ``factory`` too, while ``cls`` is the token (which may
+        # be a string), so the bound class is what signature introspection
+        # needs. Either way a missing ``factory`` means there is nothing to read.
         target = provider.factory
         if target is None:
             return {}

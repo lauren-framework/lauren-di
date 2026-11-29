@@ -7,23 +7,37 @@ Discoverability
 ---------------
 ::
 
-    nox -l                  # every session, with its docstring
-    nox                     # the fast default set (lint + unit + integration + typecheck)
-    nox -s ci               # everything CI runs
-    nox -s tests            # 3.10 – 3.14 matrix
+    nox -l                          # every session, with its docstring
+    nox                             # the default gate: lint, typecheck, tests, build_check, prek
+    nox -s ci                       # everything CI runs
+    nox -s tests                    # 3.10 - 3.14 matrix, with the coverage floor
     nox -s tests -- -k scope -v     # extra arguments go to pytest after `--`
+
+Session vocabulary
+------------------
+The twelve standard names are ``lint``, ``format``, ``format_check``,
+``typecheck``, ``tests``, ``tests_unit``, ``tests_integration``, ``coverage``,
+``build``, ``build_check``, ``prek`` and ``clean``. ``unit`` and ``integration``
+are the pre-standard spellings of ``tests_unit`` and ``tests_integration`` and
+stay as aliases. The remaining sessions are this repository's own gates
+(``typing``, ``examples``, ``parity``, ``docs``, ``docs_contract``,
+``llms_check``, ``prds``, ``prds_evidence``, ``release_test`` and the ``ci``
+aggregator); ``AGENTS.md`` lists each with the reason it exists.
 
 Design principles
 -----------------
 1. **CI parity.** The sessions below are exactly the commands in
    ``.github/workflows/*.yml``. If a workflow needs a new check, it becomes a
    session here first.
-2. **Isolated.** Every session gets its own virtualenv, so a stale install in
-   one cannot mask a missing dependency in another.
-3. **No hidden state.** ``build`` and ``release_test`` wipe ``dist/`` first;
+2. **Isolated.** Every session gets its own virtualenv, created by ``uv``, so a
+   stale install in one cannot mask a missing dependency in another.
+3. **Tools come from ``pyproject.toml``.** ruff, mypy, ty and prek are pinned
+   exactly in the ``dev`` extra: this repository commits no ``uv.lock`` (a
+   recorded deviation), so the exact pin is what keeps a local run and CI on the
+   same tool versions. Sessions install ``-e .[dev]``; they never restate a
+   version.
+4. **No hidden state.** ``build`` and ``build_check`` wipe ``dist/`` first;
    ``clean`` removes everything this file creates.
-4. **Reusable.** Sessions that install an expensive, stable toolchain opt into
-   ``reuse_venv=True``.
 """
 
 from __future__ import annotations
@@ -63,7 +77,6 @@ DOCS_DIR = ROOT / "docs"
 SITE_DIR = ROOT / "site"
 DIST_DIR = ROOT / "dist"
 BUILD_DIR = ROOT / "build"
-DOCS_REQUIREMENTS = ROOT / "docs-requirements.txt"
 #: The PRD corpus and the consistency checker that cross-checks it. Nothing ran
 #: the checker before goal #36 — no session, no job, no test — which is how a
 #: silent off-by-one survived in ``prds/evidence/01-conformance-baseline.md``.
@@ -103,30 +116,21 @@ REFERENCE_DIR = ROOT.parent / "lauren-framework"
 #: reference half never executed measures nothing (MC-29).
 REFERENCE_DEPENDENCIES = ("anyio>=4.0",)
 
-#: Pinned tool versions. Unpinned linters redden a green branch without a code
-#: change, so the version CI uses is the version this file installs.
-RUFF_VERSION = "0.15.22"
-MYPY_VERSION = "1.20.2"
-#: pyright ships as a Node package; `nox -s typing` runs it through `npx`.
-PYRIGHT_VERSION = "1.1.390"
-
-#: The one file pyright must *reject* (PRD 01 §5.6), and the rule it must report
-#: on it. The file sits outside every root `[tool.pyright] include` and
-#: `[tool.mypy] files` name, because a run that must stay green cannot contain a
-#: line a checker is supposed to reject — and pyright applies `exclude` to an
-#: explicitly-named file too (measured: with the directory in `exclude`, the
-#: explicit run reports `0 errors` and exits 0), so "exclude it, then analyse it"
-#: is not a shape that works. Being outside the roots *is* the exclusion, and
-#: `tests/unit/test_noxfile_contract.py` derives that from `pyproject.toml`
-#: rather than trusting the path.
-PYRIGHT_NEGATIVE = TESTS_DIR / "typing_negative" / "resolve_misuse.py"
+#: The one file ty must *reject* (PRD 01 §5.6), and the rule it must report on it.
+#: The file sits outside every root `[tool.ty.src] include` and `[tool.mypy] files`
+#: name, because a run that must stay green cannot contain a line a checker is
+#: supposed to reject. ty replaced pyright as the second checker; the fixture and
+#: the claim it carries are unchanged, and both checkers still report the line.
+#: `tests/unit/test_noxfile_contract.py` derives the "outside every root" property
+#: from `pyproject.toml` rather than trusting the path.
+TY_NEGATIVE = TESTS_DIR / "typing_negative" / "resolve_misuse.py"
 
 #: The rule the negative run must see. "It exited non-zero" is not enough: a
 #: syntax error or an unresolved import exits non-zero too.
-PYRIGHT_NEGATIVE_RULE = "reportAssignmentType"
+TY_NEGATIVE_RULE = "invalid-assignment"
 
-#: What ``lint`` and ``format`` check. One tuple, so the two sessions cannot
-#: disagree about the corpus they cover.
+#: What ``lint`` and ``format`` check. One tuple, so the sessions cannot disagree
+#: about the corpus they cover.
 #:
 #: ``prds`` is listed as a *directory* so a new Python file in the PRD corpus is
 #: checked without editing this file, and ``[tool.ruff] extend-exclude`` in
@@ -137,10 +141,12 @@ PYRIGHT_NEGATIVE_RULE = "reportAssignmentType"
 #: asserts both halves).
 RUFF_TARGETS = ("src", "tests", "scripts", "examples", "prds", "noxfile.py")
 
-nox.options.sessions = ["lint", "unit", "integration", "typecheck"]
-nox.options.reuse_existing_virtualenvs = True
-#: Contributors may only have one interpreter installed; CI installs them all.
-nox.options.error_on_missing_interpreters = False
+nox.options.default_venv_backend = "uv"
+nox.options.reuse_venv = "yes"
+#: The default gate: ``uv run nox`` must be the command that proves the project is
+#: shippable, so it includes the coverage-enforcing suite, the packaging check and
+#: the hooks. ``nox -s ci`` runs everything CI runs on top of this.
+nox.options.sessions = ["lint", "typecheck", "tests", "build_check", "prek"]
 nox.options.stop_on_first_error = False
 
 
@@ -148,7 +154,12 @@ nox.options.stop_on_first_error = False
 # Helpers
 # ---------------------------------------------------------------------------
 def _install_package(session: nox.Session, *extras: str) -> None:
-    """Install the project editable, with ``extras``."""
+    """Install the project editable, with ``extras``, into the session's venv.
+
+    ``session.install`` goes through ``uv pip`` on the uv backend. Nothing here
+    re-resolves against a lockfile, because the repository commits none: the tool
+    versions are pinned exactly in the extras themselves.
+    """
     suffix = f"[{','.join(extras)}]" if extras else ""
     session.install("-e", f".{suffix}")
 
@@ -159,11 +170,79 @@ def _pytest(session: nox.Session, *required: str) -> None:
     ``required`` (the test path or marker that defines what this session means)
     is always passed. Extra arguments from the command line widen the run but
     can never silently discard it: with the older ``posargs or defaults``
-    spelling, ``nox -s unit -- -q`` dropped the selector and ran the whole
+    spelling, ``nox -s tests_unit -- -q`` dropped the selector and ran the whole
     suite, including integration tests, while still reporting success.
     """
     _install_package(session, "dev")
     session.run("pytest", *required, *session.posargs)
+
+
+def _coverage_setting(key: str) -> str:
+    """One numeric ``[tool.coverage.report]`` value, read from ``pyproject.toml``.
+
+    Regex rather than ``tomllib`` because the oldest supported interpreter (3.10)
+    has no ``tomllib``; raise rather than default when a key is missing, because a
+    silent default of 0 would mean "enforce nothing" -- the failure mode this gate
+    exists to prevent.
+    """
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    match = re.search(rf"^{key}\s*=\s*(\d+(?:\.\d+)?)", text, re.MULTILINE)
+    if match is None:
+        raise RuntimeError(f"pyproject.toml has no [tool.coverage.report] {key}")
+    return match.group(1)
+
+
+def _coverage_threshold_flags() -> list[str]:
+    """``--precision``/``--fail-under`` for ``coverage report``, from ``pyproject.toml``.
+
+    ``precision`` is passed explicitly as well as configured:
+    ``coverage report --fail-under`` compares the *displayed* total, so a missing
+    precision would round 84.96 to 85 and quietly widen the gate.
+    """
+    return [
+        f"--precision={_coverage_setting('precision')}",
+        f"--fail-under={_coverage_setting('fail_under')}",
+    ]
+
+
+def _measured_suite(session: nox.Session, *reports: str) -> None:
+    """Run the whole suite under branch coverage and enforce the floor, twice.
+
+    The floor is enforced by pytest-cov (``--cov-fail-under``, so a bare ``pytest
+    --cov`` and the session refuse the same number) *and* by ``coverage report``:
+    with pytest 9 and pytest-cov 7.1.0 the plugin prints "FAIL Required test
+    coverage of 76% not reached" and still exits 0, so a session that trusted its
+    exit status was green while under the bar. ``coverage report --fail-under`` is
+    the checker's own contract and exits 2.
+
+    ``--cov``/``--cov-branch`` are unconditional and precede ``posargs``. Treating
+    them as a replaceable default meant `nox -s coverage -- --cov-report=xml` --
+    the exact command CI used to run -- measured nothing: no coverage table, no
+    coverage.xml and no gate, so the job reported success while enforcing nothing.
+    """
+    _install_package(session, "dev")
+    session.run(
+        "pytest",
+        f"--cov={PACKAGE_DIR.name}",
+        "--cov-branch",
+        f"--cov-fail-under={_coverage_setting('fail_under')}",
+        "--cov-report=term-missing",
+        *reports,
+        "-q",
+        # The parity matrix needs an external reference checkout, so it cannot be
+        # part of a gate that must give the same answer in every environment: CI
+        # (no checkout) measured 75.55 % where a developer with the checkout
+        # measured 77.20 % on the same commit. It still runs in `parity`; only the
+        # *measurement* excludes it.
+        "--ignore=tests/parity",
+        *session.posargs,
+    )
+    session.run(
+        "coverage",
+        "report",
+        "--format=total",
+        *_coverage_threshold_flags(),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -171,20 +250,51 @@ def _pytest(session: nox.Session, *required: str) -> None:
 # ---------------------------------------------------------------------------
 @nox.session(python=SUPPORTED_PYTHONS)
 def tests(session: nox.Session) -> None:
-    """Run the whole suite on every supported interpreter (3.10 – 3.14)."""
-    _pytest(session, "-q")
+    """Run the whole suite on every supported interpreter (3.10 - 3.14), under the floor.
+
+    Branch coverage is measured and the ``[tool.coverage.report] fail_under`` floor
+    is enforced on every interpreter, so the default gate refuses a coverage drop
+    that only shows on one version. ``tests/parity`` has its own session.
+    """
+    _measured_suite(session, "--cov-report=xml")
 
 
-@nox.session(python=PRIMARY_PYTHON)
-def unit(session: nox.Session) -> None:
-    """Run the unit tests only (``-m unit``)."""
+@nox.session(python=SUPPORTED_PYTHONS)
+def tests_unit(session: nox.Session) -> None:
+    """Run the unit tests only, without coverage (the inner loop)."""
     _pytest(session, str(TESTS_DIR / "unit"), "-q")
 
 
-@nox.session(python=PRIMARY_PYTHON)
-def integration(session: nox.Session) -> None:
-    """Run the integration tests only (``-m integration``)."""
+@nox.session(python=SUPPORTED_PYTHONS)
+def tests_integration(session: nox.Session) -> None:
+    """Run the integration tests only, without coverage (the inner loop)."""
     _pytest(session, str(TESTS_DIR / "integration"), "-q")
+
+
+@nox.session(python=PRIMARY_PYTHON, name="unit")
+def unit(session: nox.Session) -> None:
+    """Alias of ``tests_unit`` on the primary interpreter (the pre-standard name)."""
+    tests_unit(session)
+
+
+@nox.session(python=PRIMARY_PYTHON, name="integration")
+def integration(session: nox.Session) -> None:
+    """Alias of ``tests_integration`` on the primary interpreter (the pre-standard name)."""
+    tests_integration(session)
+
+
+@nox.session(python=PRIMARY_PYTHON)
+def coverage(session: nox.Session) -> None:
+    """Run the suite under branch coverage; write the reports; fail under the floor.
+
+    The terminal, XML (``coverage.xml``) and HTML (``htmlcov/``) reports are
+    written on every run, so CI uploads the same file a developer opens. The
+    threshold lives in ``[tool.coverage.report] fail_under`` in ``pyproject.toml``
+    -- one source of truth for this session, ``tests`` and CI. The vendored
+    ``src/lauren_di/_typing/`` resolver is omitted there because it is not part of
+    the documented surface.
+    """
+    _measured_suite(session, "--cov-report=xml", "--cov-report=html")
 
 
 @nox.session(python=PRIMARY_PYTHON)
@@ -232,217 +342,104 @@ def examples(session: nox.Session) -> None:
     session.run("pytest", str(EXAMPLES_APPS_DIR), "-q", *session.posargs)
 
 
-def _coverage_threshold_flags() -> list[str]:
-    """``--precision``/``--fail-under`` read from ``pyproject.toml``.
-
-    Regex rather than ``tomllib`` because the oldest supported interpreter (3.10)
-    has no ``tomllib``; raise rather than default when a key is missing, because a
-    silent default of 0 would mean "enforce nothing" -- the failure mode this gate
-    exists to prevent. ``precision`` is passed explicitly as well as configured:
-    ``coverage report --fail-under`` compares the *displayed* total, so a missing
-    precision would round 75.55 to 76 and quietly widen the gate.
-    """
-    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    values: dict[str, str] = {}
-    for key in ("precision", "fail_under"):
-        match = re.search(rf"^{key}\s*=\s*(\d+(?:\.\d+)?)", text, re.MULTILINE)
-        if match is None:
-            raise RuntimeError(f"pyproject.toml has no [tool.coverage.report] {key}")
-        values[key] = match.group(1)
-    return [f"--precision={values['precision']}", f"--fail-under={values['fail_under']}"]
-
-
-@nox.session(python=PRIMARY_PYTHON)
-def coverage(session: nox.Session) -> None:
-    """Run the suite under branch coverage; fail under the project's gate.
-
-    The threshold lives in ``[tool.coverage.report] fail_under`` in
-    ``pyproject.toml`` — one source of truth for this session and CI. The
-    vendored ``src/lauren_di/_typing/`` resolver is omitted there because it is not
-    part of the documented surface.
-
-    The threshold is enforced by ``coverage report`` rather than left to
-    ``pytest-cov``: with pytest 9 and pytest-cov 7.1.0 the plugin prints
-    "FAIL Required test coverage of 76% not reached" and still exits 0, so a
-    session that trusted its exit status was green while under the bar.
-    ``coverage report --fail-under`` is the checker's own contract and exits 2.
-    """
-    _install_package(session, "dev")
-    # ``--cov``/``--cov-branch`` are unconditional and precede ``posargs``.
-    # Treating them as a replaceable default meant `nox -s coverage --
-    # --cov-report=xml` — the exact command CI runs — measured nothing: no
-    # coverage table, no coverage.xml and no gate, so the job reported success
-    # while enforcing nothing.
-    session.run(
-        "pytest",
-        f"--cov={PACKAGE_DIR.name}",
-        "--cov-branch",
-        "--cov-report=term-missing",
-        "-q",
-        # The parity matrix needs an external reference checkout, so it cannot be
-        # part of a gate that must give the same answer in every environment: CI
-        # (no checkout) measured 75.55 % where a developer with the checkout
-        # measured 77.20 % on the same commit. It still runs in `tests` and
-        # `parity`; only the *measurement* excludes it.
-        "--ignore=tests/parity",
-        *session.posargs,
-    )
-    session.run(
-        "coverage",
-        "report",
-        "--format=total",
-        *_coverage_threshold_flags(),
-    )
-
-
 # ---------------------------------------------------------------------------
 # Static checks
 # ---------------------------------------------------------------------------
-@nox.session(python=PRIMARY_PYTHON, reuse_venv=True)
+@nox.session(python=PRIMARY_PYTHON)
 def lint(session: nox.Session) -> None:
-    """Check code, tests, scripts, examples and the PRD checker with ruff (no writes).
+    """Check lint rules and formatting over code, tests, scripts, examples and the PRD checker.
 
-    ``nox -s lint -- --fix`` opts into auto-fixes.
+    Never writes: ``nox -s format`` is the session that fixes. ``--force-exclude``
+    makes ``extend-exclude`` apply to explicitly named targets as well, which is
+    what keeps the cited PRD evidence out of the run.
     """
-    session.install(f"ruff=={RUFF_VERSION}")
-    session.run("ruff", "check", *session.posargs, *RUFF_TARGETS)
-
-
-@nox.session(python=PRIMARY_PYTHON, reuse_venv=True)
-def format(session: nox.Session) -> None:
-    """Verify formatting with ``ruff format --check``.
-
-    Pass ``-- --apply`` to rewrite files instead of failing on a diff.
-    """
-    session.install(f"ruff=={RUFF_VERSION}")
-    apply = "--apply" in session.posargs
-    targets = RUFF_TARGETS
-    if apply:
-        session.run("ruff", "format", *targets)
-        session.run("ruff", "check", "--fix", *targets)
-        return
-    extra = [arg for arg in session.posargs if arg != "--apply"]
-    session.run("ruff", "format", "--check", *extra, *targets)
-    session.run("ruff", "check", *extra, *targets)
-
-
-@nox.session(python=PRIMARY_PYTHON, reuse_venv=True)
-def typecheck(session: nox.Session) -> None:
-    """Type-check the package with mypy."""
     _install_package(session, "dev")
-    session.install(f"mypy=={MYPY_VERSION}")
-    session.run("mypy", *session.posargs)
+    session.run("ruff", "check", "--force-exclude", *RUFF_TARGETS, *session.posargs)
+    session.run("ruff", "format", "--check", "--force-exclude", *RUFF_TARGETS)
 
 
-def _run_pyright(session: nox.Session) -> None:
-    """Run pyright in the mode `pyproject.toml` configures (``strict``).
+@nox.session(python=PRIMARY_PYTHON)
+def format(session: nox.Session) -> None:
+    """Rewrite the tree into the canonical formatting and apply ruff's safe fixes."""
+    _install_package(session, "dev")
+    session.run("ruff", "format", "--force-exclude", *RUFF_TARGETS)
+    session.run("ruff", "check", "--fix", "--force-exclude", *RUFF_TARGETS, *session.posargs)
 
-    pyright is distributed as a Node package, so it is invoked through ``npx``.
-    A missing toolchain **fails** the session instead of skipping it: PRD 01
-    §5.6 makes pyright part of the contract, and a gate that quietly does not
-    run is worse than no gate at all. ``session.error`` exits non-zero with the
-    reason, which is the recorded gap the goal asks for.
+
+@nox.session(python=PRIMARY_PYTHON)
+def format_check(session: nox.Session) -> None:
+    """Fail, without writing, when the tree is not canonically formatted."""
+    _install_package(session, "dev")
+    session.run("ruff", "format", "--check", "--force-exclude", *RUFF_TARGETS, *session.posargs)
+
+
+@nox.session(python=PRIMARY_PYTHON)
+def typecheck(session: nox.Session) -> None:
+    """Type-check with ty (package, scripts, tests) and with mypy --strict (package).
+
+    ``session.posargs`` go to ``ty check``; mypy reads its whole configuration
+    from ``[tool.mypy]`` in ``pyproject.toml`` so the two cannot disagree about
+    what they check.
     """
-    npx = shutil.which("npx")
-    if npx is None:
-        session.error(
-            "pyright is unavailable: `npx` is not on PATH. PRD 01 §5.6 requires "
-            "pyright over the public surface, so this session fails rather than "
-            "passing without running it. Install Node.js (which provides `npx`) "
-            "and re-run `nox -s typing`."
-        )
-        return  # unreachable: session.error raises
-    try:
-        session.run(npx, "--yes", f"pyright@{PYRIGHT_VERSION}", *session.posargs, external=True)
-    except nox.command.CommandFailed:
-        session.error(
-            f"pyright {PYRIGHT_VERSION} could not run (see the output above). If this "
-            "is an offline or registry-restricted environment, that is the recorded "
-            "gap: the check did not pass."
-        )
+    _install_package(session, "dev")
+    session.run("ty", "check", *session.posargs)
+    session.run("mypy")
 
 
-def _run_pyright_negative(session: nox.Session) -> None:
-    """Prove pyright still rejects §5.6's misuse, by requiring it to fail.
+def _run_ty_negative(session: nox.Session) -> None:
+    """Prove ty still rejects §5.6's misuse, by requiring it to fail the right way.
 
-    The green run above must report zero errors, so the line §5.6 says pyright
-    rejects cannot live in it; before this step the rejection was only *recorded*
-    in ``prds/evidence/29-resolve-overload-asymmetry.md``, and a recorded outcome
-    is not a gate. This runs the same pinned pyright, in the same strict mode (an
-    explicitly-named file still reads ``pyproject.toml`` from the project root —
-    measured), over one file no include set names, and turns success into failure.
+    The green run must report zero errors, so the line §5.6 says the checkers
+    reject cannot live in it. This runs the same ty, over one file no include set
+    names, and turns success into failure -- and also turns a failure for the
+    *wrong* reason (a syntax error, an unresolved import) into one, by requiring
+    the rule the PRD names to appear in the output.
 
-    What it is *sensitive* to is narrower than "the overloads", and the two
-    checkers are sensitive to different halves — measured, by re-breaking the
-    pair and re-running this session:
-
-    * pyright takes the **first** overload that matches, so a class token resolves
-      through ``type[T] -> T`` and the conflict is reported whatever the fallback
-      says. Reverting the fallback to ``token: Any`` still reports ``1 error`` and
-      exits 1 here. That half belongs to mypy, which weighs the assignment's
-      declared type when it chooses an overload, and it is proven separately in
-      ``tests/unit/test_resolve_contract.py``.
-    * Widening the *typed* overload's return to ``Any`` — or deleting it, or
-      ordering it after the fallback — makes pyright accept the line: ``0 errors``,
-      exit 0, and this step goes red. That is the regression this step exists for,
-      so its failure message names it rather than the fallback.
+    What it is sensitive to: widening the *typed* ``resolve`` overload's return to
+    ``Any``, deleting it, or ordering it after the fallback makes ty accept the
+    line. That is the regression this step exists for.
     """
-    npx = shutil.which("npx")
-    if npx is None:
-        session.error(
-            "pyright is unavailable: `npx` is not on PATH. PRD 01 §5.6 says both "
-            "checkers reject `number: int = await container.resolve(Config)`, so "
-            "this session fails rather than passing without proving it. Install "
-            "Node.js (which provides `npx`) and re-run `nox -s typing`."
-        )
-        return  # unreachable: session.error raises
-    completed = subprocess.run(
-        [npx, "--yes", f"pyright@{PYRIGHT_VERSION}", str(PYRIGHT_NEGATIVE)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
+    output = session.run(
+        "ty",
+        "check",
+        "--color",
+        "never",
+        str(TY_NEGATIVE),
+        silent=True,
+        success_codes=[0, 1],
     )
-    output = f"{completed.stdout}{completed.stderr}".strip()
-    session.log(output)
-    if completed.returncode == 0:
-        session.error(
-            f"pyright accepted {PYRIGHT_NEGATIVE.name}, so §5.6's claim is false: "
-            "`number: int = await container.resolve(Config)` must be reported. "
-            "pyright takes the first overload that matches, so check the typed one "
-            "(`token: type[T] -> T`) first: deleted, ordered after the fallback, or "
-            "with its return widened to `Any`, it no longer reports the conflict. "
-            "(The fallback's own spelling is not what this step watches — a "
-            "`token: Any` fallback is still rejected here; that half is mypy's and "
-            "is proven in tests/unit/test_resolve_contract.py.)"
-        )
+    text = output.strip() if isinstance(output, str) else ""
+    session.log(text)
+    if TY_NEGATIVE_RULE in text:
         return
-    if PYRIGHT_NEGATIVE_RULE not in output:
+    if "All checks passed" in text:
         session.error(
-            f"pyright failed on {PYRIGHT_NEGATIVE.name} without reporting "
-            f"{PYRIGHT_NEGATIVE_RULE}, so it did not reject the misuse — it could "
-            f"not read the file. Output:\n{output or '<none>'}"
+            f"ty accepted {TY_NEGATIVE.name}, so §5.6's claim is false: "
+            "`number: int = await container.resolve(Config)` must be reported. Check the "
+            "typed overload (`token: type[T] -> T`): deleted, ordered after the fallback, "
+            "or with its return widened to `Any`, it no longer reports the conflict."
         )
+    session.error(
+        f"ty failed on {TY_NEGATIVE.name} without reporting {TY_NEGATIVE_RULE}, so it did "
+        f"not reject the misuse -- it could not read the file. Output:\n{text or '<none>'}"
+    )
 
 
-@nox.session(python=PRIMARY_PYTHON, reuse_venv=True)
+@nox.session(python=PRIMARY_PYTHON)
 def typing(session: nox.Session) -> None:
-    """Type-check the package and the §5.4 fixtures with mypy *and* pyright.
+    """Check the package and the §5.4 fixtures with mypy --strict *and* ty.
 
-    PRD 01 §5.6: "the typing test suite runs `mypy --strict` and `pyright` over
-    the §5.4 examples and the public stubs". ``typecheck`` stays the fast
-    mypy-only session in the default ``nox`` run; this is the gated pair CI uses.
-
-    Both checkers read their settings from ``pyproject.toml`` (``[tool.mypy]``
-    and ``[tool.pyright]``), so the gate and an editor agree by construction.
+    PRD 01 §5.6: "the typing test suite runs `mypy --strict` and a second checker
+    over the §5.4 examples and the public stubs". ``typecheck`` is the fast pair in
+    the default gate; this is the gated one CI also runs over the consumer-side
+    fixtures in ``tests/typing/``.
 
     Two directions, not one. The green run must report zero errors, and
-    :func:`_run_pyright_negative` must report exactly the one error §5.6 says
-    pyright raises: a gate that only proves the corpus is clean cannot tell a
+    :func:`_run_ty_negative` must report exactly the one error §5.6 says the
+    checkers raise: a gate that only proves the corpus is clean cannot tell a
     working overload pair from one whose rejection silently stopped happening.
     """
     _install_package(session, "dev")
-    session.install(f"mypy=={MYPY_VERSION}")
     session.run(
         "mypy",
         "--strict",
@@ -450,8 +447,8 @@ def typing(session: nox.Session) -> None:
         str(PACKAGE_DIR),
         str(TESTS_DIR / "typing"),
     )
-    _run_pyright(session)
-    _run_pyright_negative(session)
+    session.run("ty", "check", str(PACKAGE_DIR), str(TESTS_DIR / "typing"))
+    _run_ty_negative(session)
 
 
 # ---------------------------------------------------------------------------
@@ -522,7 +519,7 @@ def parity(session: nox.Session) -> None:
 # ---------------------------------------------------------------------------
 # Documentation
 # ---------------------------------------------------------------------------
-@nox.session(python=PRIMARY_PYTHON, reuse_venv=True)
+@nox.session(python=PRIMARY_PYTHON)
 def docs(session: nox.Session) -> None:
     """Build the MkDocs site into ``site/`` in strict mode, then read it back.
 
@@ -535,10 +532,11 @@ def docs(session: nox.Session) -> None:
     is followed by ``scripts/check_rendered_docs.py``, which compares each page's
     headings with the ``<h2 id=`` elements MkDocs wrote and looks for a fence
     marker left in the HTML.
+
+    The MkDocs toolchain comes from the ``docs`` extra in ``pyproject.toml``: one
+    home for the requirement list, not a second requirements file beside it.
     """
-    if not DOCS_REQUIREMENTS.exists():
-        session.error(f"{DOCS_REQUIREMENTS.name} is missing")
-    session.install("-r", str(DOCS_REQUIREMENTS))
+    _install_package(session, "docs")
     session.run("mkdocs", "build", "--strict", *session.posargs)
     session.run("python", str(SCRIPTS_DIR / "check_rendered_docs.py"))
 
@@ -684,10 +682,9 @@ def _clean_build_artifacts() -> None:
 
 @nox.session(python=PRIMARY_PYTHON)
 def build(session: nox.Session) -> None:
-    """Build the sdist and wheel into ``dist/``."""
+    """Build the sdist and wheel into a clean ``dist/`` with ``uv build``."""
     _clean_build_artifacts()
-    session.install("build>=1.2")
-    session.run("python", "-m", "build")
+    session.run("uv", "build", "--out-dir", str(DIST_DIR), external=True)
     if DIST_DIR.exists():
         session.log("Built artifacts:")
         for artifact in sorted(DIST_DIR.iterdir()):
@@ -696,29 +693,60 @@ def build(session: nox.Session) -> None:
 
 @nox.session(python=PRIMARY_PYTHON, name="build_check")
 def build_check(session: nox.Session) -> None:
-    """Validate ``dist/`` with ``twine check --strict``."""
-    if not DIST_DIR.exists() or not any(DIST_DIR.iterdir()):
-        session.error("dist/ is empty; run `nox -s build` first, or `nox -s build build_check`.")
-    session.install("twine>=5.0")
-    session.run("twine", "check", "--strict", *[str(path) for path in sorted(DIST_DIR.iterdir())])
+    """Build from a clean ``dist/``, then validate the metadata and the contents.
+
+    ``twine check --strict`` validates metadata only; ``scripts/check_dist.py``
+    opens both archives and fails on a wheel that ships anything but the package
+    (or lacks ``py.typed``) and on an sdist that carries anything the
+    ``[tool.hatch.build.targets.sdist]`` list does not declare.
+    """
+    _install_package(session, "release")
+    build(session)
+    # `uv build` also writes dist/.gitignore, which twine would reject as an
+    # unknown distribution format: hand it the archives only.
+    archives = sorted(
+        str(path) for path in DIST_DIR.glob("*") if path.name.endswith((".whl", ".tar.gz"))
+    )
+    session.run("twine", "check", "--strict", *archives)
+    session.run("python", str(SCRIPTS_DIR / "check_dist.py"))
+
+
+@nox.session(python=False)
+def prek(session: nox.Session) -> None:
+    """Run every git hook over the whole tree (the same command CI issues).
+
+    The hooks call the project's tools through ``uv run`` rather than a mirrored
+    hook repository, so they use the versions pinned in ``pyproject.toml``. prek
+    needs a git repository and reads the index, so a source archive without
+    ``.git`` cannot run this session.
+    """
+    session.run(
+        "uv",
+        "run",
+        "--extra",
+        "dev",
+        "prek",
+        "run",
+        "--all-files",
+        *session.posargs,
+        external=True,
+    )
 
 
 @nox.session(python=PRIMARY_PYTHON, name="release_test")
 def release_test(session: nox.Session) -> None:
     """Build, validate, prove the wheel installs, then optionally upload.
 
-    The first three steps are safe and need no credentials:
+    The first steps are safe and need no credentials:
 
-    1. build the sdist + wheel,
-    2. ``twine check --strict``,
-    3. install the built wheel into this session and import it (catches a
+    1. build the sdist + wheel and validate both (``build_check``),
+    2. install the built wheel into this session and import it (catches a
        package-data or entry-point mistake that ``twine check`` cannot see).
 
     Uploading to TestPyPI is opt-in, because it needs credentials::
 
         TWINE_USERNAME=__token__ TWINE_PASSWORD=pypi-... nox -s release_test -- --upload
     """
-    build(session)
     build_check(session)
 
     wheels = sorted(DIST_DIR.glob("*.whl"))
@@ -754,14 +782,15 @@ def release_test(session: nox.Session) -> None:
             "upload",
             "--repository",
             "testpypi",
-            *[str(path) for path in sorted(DIST_DIR.iterdir())],
+            *[str(path) for path in sorted(DIST_DIR.glob("*")) if path.suffix in {".whl", ".gz"}],
         )
         return
 
     session.log("")
     session.log("Dry run complete: artifacts build, validate and install.")
-    session.log("To publish to TestPyPI, re-run with `-- --upload` and TWINE_* credentials set,")
-    session.log("or push a v*.*.* tag and let .github/workflows/release.yml publish via OIDC.")
+    session.log("To publish to TestPyPI, re-run with `-- --upload` and TWINE_* credentials set.")
+    session.log("A v*.*.* tag runs .github/workflows/release.yml, which builds and validates the")
+    session.log("same artefacts; publishing itself is configured by the project owner.")
 
 
 # ---------------------------------------------------------------------------
@@ -770,6 +799,8 @@ def release_test(session: nox.Session) -> None:
 @nox.session(python=False)
 def clean(session: nox.Session) -> None:
     """Remove build artefacts, caches and the built site."""
+    # The virtualenvs under .nox/ are left alone: deleting the interpreter that is
+    # running this session breaks the remaining sessions of the same run.
     targets = [
         BUILD_DIR,
         DIST_DIR,
@@ -780,6 +811,7 @@ def clean(session: nox.Session) -> None:
         ROOT / ".coverage",
         ROOT / "coverage.xml",
         ROOT / "htmlcov",
+        ROOT / ".cache",
     ]
     for path in targets:
         if path.exists():
@@ -812,18 +844,14 @@ def ci(session: nox.Session) -> None:
     which is the contract ``tests/unit/test_noxfile_contract.py`` enforces in
     both directions: every session listed here has a workflow job, and every
     session a workflow runs is listed here. ``release.yml`` is the one
-    exception — it adds ``release_test``, which needs publishing credentials and
-    is not a pull-request gate.
+    exception — it adds ``release_test``, which is not a pull-request gate.
     """
     nox_bin = shutil.which("nox") or "nox"
     plan: list[tuple[str, list[str]]] = [
         ("lint", []),
-        ("format", []),
         ("typecheck", []),
         ("typing", []),
         ("tests", []),
-        ("unit", []),
-        ("integration", []),
         ("examples", []),
         ("coverage", []),
         ("parity", []),
@@ -832,8 +860,8 @@ def ci(session: nox.Session) -> None:
         ("prds", []),
         ("prds_evidence", []),
         ("docs", []),
-        ("build", []),
         ("build_check", []),
+        ("prek", []),
     ]
     for name, extra in plan:
         session.log(f"--- nox -s {name} ---")

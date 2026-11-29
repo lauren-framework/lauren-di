@@ -49,7 +49,7 @@ class Settings:
 
 def container(**kwargs: object) -> DIContainer:
     """A container with the three providers above registered."""
-    built = DIContainer(**kwargs)  # type: ignore[arg-type]
+    built = DIContainer(**kwargs)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     built.register(Session)
     built.register(Repo)
     built.register(Settings)
@@ -238,7 +238,7 @@ def test_a_generator_provider_is_torn_down_at_the_level_that_created_it() -> Non
     closed: list[str] = []
 
     @injectable(scope=Scope.REQUEST)
-    def parent_resource() -> str:
+    def parent_resource() -> str:  # ty: ignore[invalid-generator-return-type]
         yield "value"
         closed.append("parent")
 
@@ -246,9 +246,10 @@ def test_a_generator_provider_is_torn_down_at_the_level_that_created_it() -> Non
         built = DIContainer()
         built.register(parent_resource)
         async with built.scope() as outer:
-            value = await outer.resolve(parent_resource)
+            value = await outer.resolve(parent_resource)  # ty: ignore[no-matching-overload]
             async with outer.scope() as child:
-                assert await child.resolve(parent_resource) is value  # read-through
+                read_through = await child.resolve(parent_resource)  # ty: ignore[no-matching-overload]
+                assert read_through is value
             assert closed == []
         assert closed == ["parent"]
 

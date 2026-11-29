@@ -179,7 +179,7 @@ def main(argv: list[str]) -> int:
         print(f"ERROR: cannot import lauren_di: {exc}", file=sys.stderr)
         return 2
 
-    public = list(getattr(package, "__all__", ()) or ())
+    public: list[str] = [str(name) for name in getattr(package, "__all__", None) or ()]
     if not public:
         print("ERROR: lauren_di.__all__ is empty or missing", file=sys.stderr)
         return 2

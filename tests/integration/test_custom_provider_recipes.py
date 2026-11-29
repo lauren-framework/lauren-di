@@ -56,7 +56,7 @@ def _build(*providers: CustomProvider, **kwargs: object) -> DIContainer:
     Returns:
         The compiled container.
     """
-    container = DIContainer(**kwargs)  # type: ignore[arg-type]
+    container = DIContainer(**kwargs)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     for provider in providers:
         container.register_custom(provider)
     container.compile()
@@ -339,7 +339,7 @@ class TestProviderMetadata:
     def test_function_provider_is_reachable_by_its_provided_token(self) -> None:
         """``provides`` entries, not the function, become the DI keys."""
 
-        @injectable(provides=["answer"])
+        @injectable(provides=["answer"])  # ty: ignore[invalid-argument-type]
         def build_answer() -> int:
             return 42
 
@@ -354,7 +354,7 @@ class TestProviderMetadata:
         without a second argument list.
         """
 
-        @injectable(provides=["answer"], scope=Scope.TRANSIENT)
+        @injectable(provides=["answer"], scope=Scope.TRANSIENT)  # ty: ignore[invalid-argument-type]
         def build_answer() -> int:
             return 42
 

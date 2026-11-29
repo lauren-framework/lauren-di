@@ -18,7 +18,7 @@ truth about what comes back (``ResolutionScope`` is its own context manager --
 Never executed and never collected by pytest. Run::
 
     mypy --strict tests/typing/reveal_scope_factory.py
-    pyright tests/typing/reveal_scope_factory.py
+    ty check tests/typing/reveal_scope_factory.py
 
 ``nox -s typing`` runs both over the whole ``tests/typing/`` directory.
 """

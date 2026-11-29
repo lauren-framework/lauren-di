@@ -27,11 +27,11 @@ import inspect
 import logging
 import weakref
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 
 # Intra-package split: ``_container`` owns the token renderer, and ``_scope``
 # reports teardown errors with the same labels.
-from ._container import _describe  # pyright: ignore[reportPrivateUsage]
+from ._container import _describe
 from ._errors import DestructError, LifecycleConfigError, LifecycleViolationError
 
 if TYPE_CHECKING:
@@ -43,6 +43,14 @@ logger = logging.getLogger("lauren_di")
 #: Return type of the ``type[T]`` overload of :meth:`ResolutionScope.resolve`
 #: (PRD 01 §5.6): resolving a class token yields an instance of that class.
 T = TypeVar("T")
+
+#: ``dict`` with its type arguments written out. ``_ScopeCache`` calls the base-class
+#: methods unbound on purpose (a lookup in *this* level must not recurse into the
+#: read-through ``__contains__`` / ``__getitem__`` it overrides), and a bare
+#: ``dict.__contains__(...)`` leaves its key and value types unknown to a strict
+#: checker. Naming the parametrised type once keeps the call at the speed of a plain
+#: global lookup and keeps the types known.
+_Dict: type[dict[Any, Any]] = dict
 
 
 class _ScopeCache(dict[Any, Any]):
@@ -74,7 +82,7 @@ class _ScopeCache(dict[Any, Any]):
     def __contains__(self, key: Any) -> bool:
         cache: _ScopeCache | None = self
         while cache is not None:
-            if dict.__contains__(cache, key):
+            if _Dict.__contains__(cache, key):
                 return True
             cache = cache._parent
         return False
@@ -82,8 +90,8 @@ class _ScopeCache(dict[Any, Any]):
     def __getitem__(self, key: Any) -> Any:
         cache: _ScopeCache | None = self
         while cache is not None:
-            if dict.__contains__(cache, key):
-                return dict.__getitem__(cache, key)
+            if _Dict.__contains__(cache, key):
+                return _Dict.__getitem__(cache, key)
             cache = cache._parent
         raise KeyError(key)
 
@@ -193,7 +201,7 @@ class ResolutionScope:
     async def __aenter__(self) -> ResolutionScope:
         return self
 
-    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> bool:
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> Literal[False]:
         await self.close()
         return False
 
@@ -362,7 +370,7 @@ async def finalize_scope(
         hooks = provider.pre_destruct_chain if provider is not None else ()
         for hook in hooks:
             try:
-                result = getattr(instance, hook.__name__)()
+                result = getattr(instance, hook.__name__)()  # ty: ignore[missing-attribute]
                 if inspect.isawaitable(result):
                     await result
             except Exception as exc:

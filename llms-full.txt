@@ -822,7 +822,7 @@ assert override.optional is False
 ## building_with
 
 ```text
-building_with(plan: OverridePlan) -> Iterator[None]
+building_with(plan: OverridePlan) -> Generator[None, None, None]
 ```
 
 Activate `plan` for the container build that happens inside the block.

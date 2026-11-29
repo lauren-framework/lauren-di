@@ -493,7 +493,7 @@ def test_the_marker_exempts_one_line_and_is_still_in_use() -> None:
 
     # The list itself is falsifiable: it cannot be emptied, it cannot drift out of `tests/`, and
     # every entry must still be a file that carries a marker it actually needs.
-    assert MARKER_FILES, (
+    assert len(MARKER_FILES) > 0, (
         "MARKER_FILES is empty, so either the field-gate fixtures were rewritten (delete the "
         "exemption and this test) or the guard now exempts nothing"
     )

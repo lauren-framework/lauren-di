@@ -257,7 +257,7 @@ def test_concurrent_tasks_do_not_see_each_others_plans() -> None:
             container = DIContainer()
             container.register(Value)
             await asyncio.sleep(0)
-            return await container.resolve(Value)
+            return await container.resolve(Value)  # ty: ignore[invalid-explicit-return]
 
     async def scenario() -> list[str]:
         return list(await asyncio.gather(build("one"), build("two")))

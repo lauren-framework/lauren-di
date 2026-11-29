@@ -7,7 +7,7 @@ The file is load-bearing in two directions, and both failures are silent:
   and the first ``git add .`` commits a wheel and a rendered site.
 * **A pattern that is too broad.** ``build*`` swallows
   ``scripts/build_reference.py``, ``*.txt`` swallows ``llms.txt`` and
-  ``docs-requirements.txt``, ``docs/`` swallows the site source. Nothing fails
+  ``llms-full.txt``, ``docs/`` swallows the site source. Nothing fails
   until a fresh clone cannot build or ``nox -s docs_contract`` cannot find a page.
 
 So this module checks the real file against two lists and a small gitignore
@@ -74,6 +74,9 @@ ARTEFACTS: tuple[str, ...] = (
     "tests/.cassette/001c32cb-ec13-4771-a20c-162c3df871a1/approvals.jsonl",
     "tests/.cassette/001c32cb-ec13-4771-a20c-162c3df871a1/meta.json",
     ".venv/bin/python",
+    # No lockfile is committed on this project (recorded in AGENTS.md); `uv run` writes one
+    # locally, so the ignore rule is what keeps it out of a commit.
+    "uv.lock",
     ".DS_Store",
 )
 
@@ -88,7 +91,7 @@ TRACKED: tuple[str, ...] = (
     "GOALS.md",
     "LICENSE",
     "README.md",
-    "docs-requirements.txt",
+    ".pre-commit-config.yaml",
     "llms-full.txt",
     "llms.txt",
     "mkdocs.yml",

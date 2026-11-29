@@ -125,9 +125,9 @@ def test_the_snippet_asserts_both_documented_values() -> None:
 def test_the_snippet_runs_unmodified(executed: dict[str, Any]) -> None:
     """The exec in the fixture is the test: no rewrite, no import shim, no patch."""
     assert {"Config", "Session", "UserRepo", "main"} <= set(executed)
-    assert injectable_meta(executed["UserRepo"]).scope is Scope.REQUEST
-    assert injectable_meta(executed["Config"]).scope is Scope.SINGLETON
-    assert injectable_meta(executed["Session"]).scope is Scope.SINGLETON
+    assert injectable_meta(executed["UserRepo"]).scope is Scope.REQUEST  # ty: ignore[missing-union-attribute]
+    assert injectable_meta(executed["Config"]).scope is Scope.SINGLETON  # ty: ignore[missing-union-attribute]
+    assert injectable_meta(executed["Session"]).scope is Scope.SINGLETON  # ty: ignore[missing-union-attribute]
 
 
 def test_the_snippet_is_compiled_as_a_plain_module(executed: dict[str, Any]) -> None:

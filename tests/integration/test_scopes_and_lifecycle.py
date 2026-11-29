@@ -58,8 +58,8 @@ def test_request_instance_is_cached_per_scope_and_teardown_runs_once() -> None:
 
     async def scenario() -> tuple[bool, bool, list[str], list[str]]:
         async with container.scope() as scope:
-            first = await scope.resolve(resource)
-            second = await scope.resolve(resource)
+            first = await scope.resolve(resource)  # ty: ignore[no-matching-overload]
+            second = await scope.resolve(resource)  # ty: ignore[no-matching-overload]
             inside = list(events)
         return first is second, scope.closed, inside, list(events)
 

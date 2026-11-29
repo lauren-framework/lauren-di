@@ -41,7 +41,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 PACKAGE_DIR = REPO_ROOT / "src" / "lauren_di"
 
 try:  # stdlib on 3.11+, and 3.10 is still a supported interpreter.
-    import tomllib
+    import tomllib  # ty: ignore[import-not-found]
 except ModuleNotFoundError:  # pragma: no cover - exercised on 3.10 only
     tomllib = None  # type: ignore[assignment]
 
@@ -113,7 +113,7 @@ def test_package_docstring_positions_the_library_as_standalone() -> None:
 @pytest.mark.skipif(tomllib is None, reason="tomllib is stdlib on Python 3.11+")
 def test_packaging_metadata_matches_the_library() -> None:
     with (REPO_ROOT / "pyproject.toml").open("rb") as handle:
-        config = tomllib.load(handle)
+        config = tomllib.load(handle)  # ty: ignore[missing-union-attribute]
 
     project = config["project"]
     assert project["name"] == "lauren-di"
@@ -158,7 +158,7 @@ def test_packaging_metadata_matches_the_library() -> None:
 @pytest.mark.skipif(tomllib is None, reason="tomllib is stdlib on Python 3.11+")
 def test_test_and_coverage_configuration_is_present() -> None:
     with (REPO_ROOT / "pyproject.toml").open("rb") as handle:
-        config = tomllib.load(handle)
+        config = tomllib.load(handle)  # ty: ignore[missing-union-attribute]
 
     markers = config["tool"]["pytest"]["ini_options"]["markers"]
     assert any(marker.startswith("unit:") for marker in markers)

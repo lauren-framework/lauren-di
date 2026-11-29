@@ -385,7 +385,7 @@ def test_t09_14_a_failing_post_construct_leaves_startup_raised() -> None:
         container.register(Exploding)
         with pytest.raises(RuntimeError):
             await container.startup()
-        return Exploding.__mro__ and 1, await container.shutdown()
+        return Exploding.__mro__ and 1, await container.shutdown()  # ty: ignore[invalid-explicit-return]
 
     cache_entries, errors = asyncio.run(scenario())
     assert cache_entries == 1

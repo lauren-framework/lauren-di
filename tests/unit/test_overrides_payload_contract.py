@@ -47,12 +47,12 @@ class TestProviderOverridePayloads:
         consumer instead of shared.
         """
         with pytest.raises(OverrideError):
-            ProviderOverride(token="x", kind="class", use_class="not-a-class")  # type: ignore[arg-type]
+            ProviderOverride(token="x", kind="class", use_class="not-a-class")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     def test_factory_kind_requires_a_callable_payload(self) -> None:
         """A non-callable factory would fail at the first resolve."""
         with pytest.raises(OverrideError):
-            ProviderOverride(token="x", kind="factory", factory=42)  # type: ignore[arg-type]
+            ProviderOverride(token="x", kind="factory", factory=42)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     def test_existing_kind_requires_a_target_token(self) -> None:
         """``existing=None`` is indistinguishable from "not supplied"."""
@@ -71,7 +71,7 @@ class TestProviderOverridePayloads:
         mutated by a caller and change the wiring mid-build.
         """
         with pytest.raises(OverrideError):
-            ProviderOverride(token="x", kind="factory", factory=list, injects=["a"])  # type: ignore[arg-type]
+            ProviderOverride(token="x", kind="factory", factory=list, injects=["a"])  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     def test_injects_must_be_hashable(self) -> None:
         """Injects become DI keys, so an unhashable one cannot be looked up."""
@@ -183,4 +183,4 @@ class TestActivePlanContext:
 
         with building_with(plan):
             assert active_override_plan() is plan
-            assert active_override_plan().get("db") is override
+            assert active_override_plan().get("db") is override  # ty: ignore[missing-union-attribute]

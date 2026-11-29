@@ -58,7 +58,7 @@ CORPUS = {page.name: prd_examples.collect_page(page) for page in CORPUS_PAGES}
 #: edit. ``prds/check_consistency.py`` prints the same split as an ``ok`` line,
 #: so the two gates agree on the shape rather than each trusting its own count.
 EXPECTED_CORPUS_PAGES = 16
-EXPECTED_CORPUS_BLOCKS = 129
+EXPECTED_CORPUS_BLOCKS = 131
 EXPECTED_CORPUS_RUN_BLOCKS = 34
 EXPECTED_CORPUS_UNMARKED = 0
 
@@ -265,7 +265,7 @@ def test_run_marked_blocks_execute_in_file_order() -> None:
 def test_the_corpus_census_is_the_one_this_module_executes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The corpus's shape, pinned: 129 blocks over 16 pages, 34 of them executed.
+    """The corpus's shape, pinned: 131 blocks over 16 pages, 34 of them executed.
 
     The census is the claim this module makes about itself — every ``run`` block
     in every PRD executes here, and nothing else is expected to. ``prds/
@@ -288,7 +288,7 @@ def test_the_corpus_census_is_the_one_this_module_executes(
         == EXPECTED_CORPUS_RUN_BLOCKS
     )
     assert report == (
-        "129 python block(s) in 16 page(s): 34 marked run, 95 fragment/skip, 0 unmarked"
+        "131 python block(s) in 16 page(s): 34 marked run, 97 fragment/skip, 0 unmarked"
     )
 
 

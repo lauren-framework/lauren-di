@@ -96,7 +96,7 @@ def test_repr_names_the_leaf_and_carries_the_detail() -> None:
 
 def test_catch_all_still_catches_a_leaf() -> None:
     with pytest.raises(DIError):
-        DIContainer().register(42)
+        DIContainer().register(42)  # ty: ignore[invalid-argument-type]
 
 
 # -- representative raise sites --------------------------------------------
@@ -105,7 +105,7 @@ def test_catch_all_still_catches_a_leaf() -> None:
 def test_invalid_provider_names_the_target_and_kind() -> None:
     container = DIContainer()
     with pytest.raises(InvalidProviderError) as caught:
-        container.register(42)  # type: ignore[arg-type]
+        container.register(42)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     assert caught.value.detail["target"] == "42"
     assert caught.value.detail["kind"] == "int"
 
@@ -239,7 +239,7 @@ def test_bad_override_payload_is_rejected_at_construction() -> None:
         pass
 
     with pytest.raises(OverrideError) as caught:
-        ProviderOverride(token=Token, kind="class", use_class="not-a-class")  # type: ignore[arg-type]
+        ProviderOverride(token=Token, kind="class", use_class="not-a-class")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     assert caught.value.code == "override_error"
     assert caught.value.detail["reason"] == "bad_payload"
 
