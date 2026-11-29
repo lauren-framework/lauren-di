@@ -91,6 +91,7 @@ lives outside this package and merely *feeds* ``set_visible`` (MV-38).
 from __future__ import annotations
 
 import contextlib
+import enum
 import inspect
 import logging
 from collections.abc import Callable, Iterable, Mapping
@@ -216,7 +217,7 @@ class InjectableMeta:
     accumulates so ``list[T]`` resolves to all of them.
     """
 
-    scope: ScopeLike = DEFAULT_LADDER.default
+    scope: ScopeLike | enum.Enum = DEFAULT_LADDER.default
     provides: tuple[type, ...] = ()
     multi: bool = False
     #: ``True`` when the declaration named no scope, so a container resolves the
@@ -460,7 +461,7 @@ class DIContainer:
         return self._ladder.resolve(scope)
 
     @staticmethod
-    def _custom_scope(custom: CustomProvider) -> ScopeLike | None:
+    def _custom_scope(custom: CustomProvider) -> ScopeLike | enum.Enum | None:
         """The scope a custom provider *named*, or ``None`` if it took the default."""
         return None if custom.scope_defaulted else custom.scope
 
@@ -960,7 +961,7 @@ class DIContainer:
         cls: type,
         *,
         owning_module: type | None = None,
-        scope: ScopeLike | None = None,
+        scope: ScopeLike | enum.Enum | None = None,
         multi: bool = False,
     ) -> Provider:
         """Register ``cls`` under ``token`` (NestJS ``useClass``).
@@ -1025,7 +1026,7 @@ class DIContainer:
         factory: Callable[..., Any],
         *,
         inject: tuple[Any, ...] = (),
-        scope: ScopeLike | None = None,
+        scope: ScopeLike | enum.Enum | None = None,
         owning_module: type | None = None,
         multi: bool = False,
     ) -> Provider:
@@ -2276,7 +2277,8 @@ class DIContainer:
             return request_cache
         found: dict[Any, Any] | None = owner_for(provider.scope)
         if found is None:
-            open_levels = cast("list[str]", request_cache.open_levels())  # type: ignore[attr-defined]  # pyright: ignore[reportUnknownMemberType]
+            untyped: Any = request_cache  # a ``_ScopeCache``: it owns ``owner_for``
+            open_levels: list[str] = untyped.open_levels()
             name = _describe(provider.cls)
             raise LifecycleViolationError(
                 f"{name} is {provider.scope.name}-scoped but no {provider.scope.name} scope "

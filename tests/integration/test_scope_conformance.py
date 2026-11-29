@@ -12,6 +12,8 @@ defined inside a function so each run closes over its own kit, and the container
 resolves ``__init__`` annotations as real objects.
 """
 
+from typing import Any
+
 import pytest
 
 from helpers import run
@@ -87,8 +89,8 @@ class World:
         self.Repo = Repo
         self.Fleeting = Fleeting
 
-    def container(self, **kwargs: object) -> DIContainer:
-        built = DIContainer(scopes=self.kit.ladder, **kwargs)  # type: ignore[arg-type]
+    def container(self, **kwargs: Any) -> DIContainer:
+        built = DIContainer(scopes=self.kit.ladder, **kwargs)
         for cls in (self.Shared, self.Unit, self.Repo, self.Fleeting):
             built.register(cls)
         return built
@@ -257,8 +259,10 @@ def test_a_wider_consumer_of_a_narrower_provider_is_rejected_with_names(
 ) -> None:
     @injectable(scope=kit.container)
     class Greedy:
-        def __init__(self, unit: world.Unit) -> None:  # type: ignore[name-defined]
+        def __init__(self, unit: Any) -> None:
             self.unit = unit
+
+        __init__.__annotations__["unit"] = world.Unit  # the token, which a type form cannot name
 
     built = DIContainer(scopes=kit.ladder)
     built.register(world.Unit)
@@ -275,8 +279,10 @@ def test_a_wider_consumer_of_a_narrower_provider_is_rejected_with_names(
 def test_a_container_consumer_of_an_untracked_provider_is_rejected(kit: Kit, world: World) -> None:
     @injectable(scope=kit.container)
     class Holder:
-        def __init__(self, fleeting: world.Fleeting) -> None:  # type: ignore[name-defined]
+        def __init__(self, fleeting: Any) -> None:
             self.fleeting = fleeting
+
+        __init__.__annotations__["fleeting"] = world.Fleeting
 
     built = DIContainer(scopes=kit.ladder)
     built.register(world.Shared)

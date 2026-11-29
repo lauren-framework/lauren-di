@@ -11,6 +11,7 @@ tests that use them and the container resolves ``__init__`` annotations as objec
 
 import enum
 import logging
+from typing import Any
 
 import pytest
 
@@ -44,7 +45,7 @@ APP = ScopeDef("app", 4, Carrier.CONTAINER)
 APP_SCOPES = ScopeSet(TRANSIENT, TRANSACTION, JOB, REQUEST, APP)
 
 
-def ladder_container(**kwargs: object) -> DIContainer:
+def ladder_container(**kwargs: Any) -> DIContainer:
     return DIContainer(scopes=APP_SCOPES, **kwargs)  # type: ignore[arg-type]
 
 
@@ -81,7 +82,7 @@ def test_t16_06_a_custom_member_in_register_scope_is_the_same() -> None:
     built = ladder_container()
     row = built.register_class("P", Plain, scope=JOB)
     assert row.scope is JOB
-    factory_row = built.register_factory("F", Plain, scope="request")  # a name works too
+    factory_row = built.register_factory("F", Plain, scope="request")  # ty: ignore[invalid-argument-type]  # a name works too
     assert factory_row.scope is REQUEST
 
     async def scenario() -> None:
@@ -501,7 +502,7 @@ def test_t16_23_each_container_validates_against_its_own_ladder() -> None:
 
 def test_t16_23_a_container_has_exactly_one_ladder() -> None:
     with pytest.raises(LifecycleConfigError) as caught:
-        DIContainer(scopes=[APP_SCOPES, ScopeSet(ScopeDef("x", 9, Carrier.CONTAINER))])  # type: ignore[arg-type]
+        DIContainer(scopes=[APP_SCOPES, ScopeSet(ScopeDef("x", 9, Carrier.CONTAINER))])  # ty: ignore[invalid-argument-type]
     assert caught.value.detail["reason"] == "invalid_ladder"
 
 

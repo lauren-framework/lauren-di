@@ -117,7 +117,7 @@ class Scope(enum.IntEnum):
     SINGLETON = 2
 
     @property
-    def name(self) -> str:
+    def name(self) -> str:  # ty: ignore[incompatible-property-override]
         """The lowercase name of this level (the :class:`ScopeLike` ``name``)."""
         return self._name_.lower()
 
@@ -301,14 +301,14 @@ class ScopeSet:
         built: list[ScopeDef] = []
         alias_map: dict[object, ScopeLike | str] = {}
         for position, member in enumerate(members):
-            if callable(carriers):
-                carrier = carriers(member)
-            elif member.name in carriers:
+            if isinstance(carriers, Mapping):
+                if member.name not in carriers:
+                    raise _ladder_error(
+                        f"no carrier declared for {enum_type.__name__}.{member.name}", built
+                    )
                 carrier = carriers[member.name]
             else:
-                raise _ladder_error(
-                    f"no carrier declared for {enum_type.__name__}.{member.name}", built
-                )
+                carrier = carriers(member)
             rank = int(member.value) if by_value else position
             level = ScopeDef(member.name.lower(), rank, carrier)
             built.append(level)

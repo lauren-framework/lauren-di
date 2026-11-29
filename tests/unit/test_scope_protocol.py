@@ -27,7 +27,7 @@ def protocol_members(protocol: type) -> set[str]:
     """The attributes a ``Protocol`` declares (``typing`` keeps them in one place)."""
     members: set[str] = getattr(protocol, "__protocol_attrs__", set())
     if not members:  # 3.10 / 3.11 kept them under a private helper
-        from typing import _get_protocol_attrs  # type: ignore[attr-defined]
+        from typing import _get_protocol_attrs  # ty: ignore[missing-module-member]
 
         members = set(_get_protocol_attrs(protocol))
     return members

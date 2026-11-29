@@ -11,7 +11,7 @@ import enum
 import json
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import pytest
 
@@ -32,10 +32,10 @@ JOB = ScopeDef("job", 2, Carrier.NODE)
 APP = ScopeDef("app", 4, Carrier.CONTAINER)
 
 
-def invalid(*levels: object, **kwargs: object) -> dict[str, object]:
+def invalid(*levels: Any, **kwargs: Any) -> dict[str, object]:
     """Build a ladder that must fail, and return the failure's ``detail``."""
     with pytest.raises(LifecycleConfigError) as caught:
-        ScopeSet(*levels, **kwargs)  # type: ignore[arg-type]
+        ScopeSet(*levels, **kwargs)
     assert caught.value.detail["reason"] == "invalid_ladder"
     return caught.value.detail
 
@@ -81,9 +81,9 @@ def test_t16_01_a_member_that_is_not_scope_like_is_invalid() -> None:
     "bad",
     [
         ScopeDef("", 1, Carrier.NODE),
-        ScopeDef("x", "1", Carrier.NODE),  # type: ignore[arg-type]
+        ScopeDef("x", "1", Carrier.NODE),  # ty: ignore[invalid-argument-type]
         ScopeDef("x", True, Carrier.NODE),
-        ScopeDef("x", 1, "node"),  # type: ignore[arg-type]
+        ScopeDef("x", 1, "node"),  # ty: ignore[invalid-argument-type]
     ],
     ids=["empty-name", "str-rank", "bool-rank", "str-carrier"],
 )
@@ -268,7 +268,7 @@ def test_t16_03_scope_def_is_a_hashable_value_object() -> None:
     assert ScopeDef("job", 2, Carrier.NODE) == JOB
     assert len({JOB, ScopeDef("job", 2, Carrier.NODE)}) == 1
     with pytest.raises(AttributeError):
-        JOB.name = "other"  # type: ignore[misc]
+        JOB.name = "other"  # ty: ignore[invalid-assignment]
 
 
 # -- T16-26: from_enum -----------------------------------------------------------

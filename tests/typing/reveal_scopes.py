@@ -87,6 +87,10 @@ class FromDataclass: ...
 class FromNamedTuple: ...
 
 
+@injectable(scope=Life.STEP)  # an enum member the application maps with `from_enum`
+class FromEnumMember: ...
+
+
 def a_ladder_reads_back_as_scope_like(container: DIContainer) -> None:
     ladder = ScopeSet(ScopeDef("n", 0, Carrier.NONE), Mine("c", 1, Carrier.CONTAINER))
     reveal_type(ladder.default)  # expect: ScopeLike

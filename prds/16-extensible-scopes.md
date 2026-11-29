@@ -485,6 +485,9 @@ Resolution of a scope value `X` against a ladder, in order:
 
 `tracked` is a library-side helper, `carrier is not Carrier.NONE`, computed from
 the protocol rather than demanded of it: the *contract* stays three attributes.
+As built, the `scope=` parameters are annotated `ScopeLike | enum.Enum | None`: an enum member
+is what `from_enum` and `aliases=` map (§5.3, §5.12), so a library's `@injectable(scope=DbScope.CONNECTION)`
+stays type-correct, while an object with `name` and `rank` but no `carrier` (T16-33) is still rejected.
 An *omitted* scope is not the same as an explicit `Scope.SINGLETON`: `InjectableMeta`
 and `CustomProvider` carry `scope_defaulted`, set when the decorator or helper was
 called without `scope=`, so `@injectable()` means "the ladder's default" on every

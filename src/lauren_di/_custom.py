@@ -31,6 +31,7 @@ in a custom provider's ``injects=`` list.
 
 from __future__ import annotations
 
+import enum
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -237,7 +238,7 @@ class CustomProvider:
     factory: Callable[..., Any] | None = None
     inject: tuple[Any, ...] = ()
     existing: Any = None
-    scope: ScopeLike = DEFAULT_LADDER.default
+    scope: ScopeLike | enum.Enum = DEFAULT_LADDER.default
     multi: bool = False
     name: str = ""  # human-readable label used in errors / logs
     #: ``True`` when the helper was called without a ``scope=``, so a container
@@ -340,7 +341,7 @@ def use_class(
     *,
     provide: Any,
     use: type,
-    scope: ScopeLike | None = None,
+    scope: ScopeLike | enum.Enum | None = None,
     multi: bool = False,
 ) -> CustomProvider:
     """Bind ``provide`` to a class — typically *different* from the token.
@@ -382,7 +383,7 @@ def use_factory(
     provide: Any,
     factory: Callable[..., Any],
     injects: Iterable[Any] = (),
-    scope: ScopeLike | None = None,
+    scope: ScopeLike | enum.Enum | None = None,
     multi: bool = False,
 ) -> CustomProvider:
     """Bind ``provide`` to the result of calling ``factory``.

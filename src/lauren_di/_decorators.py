@@ -13,6 +13,7 @@ reading the other's metadata.
 
 from __future__ import annotations
 
+import enum
 from collections.abc import Callable
 from typing import Any, TypeVar
 
@@ -49,7 +50,7 @@ _T = TypeVar("_T")
 
 def injectable(
     *args: Any,
-    scope: ScopeLike | None = None,
+    scope: ScopeLike | enum.Enum | None = None,
     provides: list[type] | tuple[type, ...] | None = None,
     multi: bool = False,
 ) -> Callable[[_T], _T]:

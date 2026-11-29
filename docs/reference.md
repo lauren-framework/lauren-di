@@ -258,7 +258,7 @@ asyncio.run(main())
 ```text
 injectable(
     *args: Any,
-    scope: ScopeLike | None = None,
+    scope: ScopeLike | enum.Enum | None = None,
     provides: list[type] | tuple[type, ...] | None = None,
     multi: bool = False,
 ) -> Callable[[_T], _T]
@@ -509,7 +509,7 @@ assert optional.token == "LOGGER"
 
 ```text
 InjectableMeta(
-    scope: ScopeLike = Scope.SINGLETON,
+    scope: ScopeLike | enum.Enum = Scope.SINGLETON,
     provides: tuple[type, ...] = (),
     multi: bool = False,
     scope_defaulted: bool = False,
@@ -604,7 +604,7 @@ CustomProvider(
     factory: Callable[..., Any] | None = None,
     inject: tuple[Any, ...] = (),
     existing: Any = None,
-    scope: ScopeLike = Scope.SINGLETON,
+    scope: ScopeLike | enum.Enum = Scope.SINGLETON,
     multi: bool = False,
     name: str = "",
     scope_defaulted: bool = False,
@@ -799,7 +799,7 @@ use_class(
     *,
     provide: Any,
     use: type,
-    scope: ScopeLike | None = None,
+    scope: ScopeLike | enum.Enum | None = None,
     multi: bool = False,
 ) -> CustomProvider
 ```
@@ -841,7 +841,7 @@ use_factory(
     provide: Any,
     factory: Callable[..., Any],
     injects: Iterable[Any] = (),
-    scope: ScopeLike | None = None,
+    scope: ScopeLike | enum.Enum | None = None,
     multi: bool = False,
 ) -> CustomProvider
 ```
@@ -956,7 +956,7 @@ ProviderOverride(
     factory: Callable[..., Any] | None = None,
     injects: tuple[Any, ...] = (),
     existing: Any = None,
-    scope: ScopeLike | None = None,
+    scope: ScopeLike | enum.Enum | None = None,
     optional: bool = False,
     role: str = "provider",
 )
