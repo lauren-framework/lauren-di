@@ -64,7 +64,7 @@ dev = [
     # pin here is what stops a new release of a linter or a checker turning a
     # green branch red without a code change. Bump them deliberately, together
     # with whatever the new version reports.
-    "mypy==1.20.2",
+    "mypy==2.4.1",
     "ruff==0.15.22",
     "ty==0.0.113",
     "prek==0.5.12",
@@ -236,7 +236,7 @@ files = ["src/lauren_di"]
 # additionally runs ty over the package and the section 5.4 fixtures.
 # `warn_unused_ignores` is part of `strict` and is deliberately left on: an
 # ignore that no longer suppresses anything is a stale comment, and this gate is
-# what keeps the remaining ones honest. `mypy==1.20.2` is pinned exactly in the
+# what keeps the remaining ones honest. `mypy==2.4.1` is pinned exactly in the
 # `dev` extra so the checked build is the build CI uses.
 strict = true
 ignore_missing_imports = true
