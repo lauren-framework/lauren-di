@@ -65,7 +65,7 @@ dev = [
     # green branch red without a code change. Bump them deliberately, together
     # with whatever the new version reports.
     "mypy==1.20.2",
-    "ruff==0.15.22",
+    "ruff==0.17.6",
     "ty==0.0.113",
     "prek==0.5.12",
     "nox>=2025.2.9",
