@@ -67,6 +67,8 @@ REPO_URL = PROJECT["urls"]["Repository"]
 EXPECTED_BADGES = (
     "Tests",
     "Lint",
+    "Documentation",
+    "Release",
     "CodeQL",
     "Supported Python versions",
     "License: MIT",
@@ -255,7 +257,7 @@ def test_the_tagline_is_one_sentence_in_emphasis() -> None:
 
 
 def test_the_badge_row_is_exactly_the_documented_badges() -> None:
-    """The nine badges, in order, and nothing else.
+    """The eleven badges, in order, and nothing else.
 
     Adding a badge is fine — adding one *without* deciding it belongs is what
     this stops, because the expected list is the review checkpoint.
@@ -303,9 +305,13 @@ def test_workflow_badges_name_workflows_that_exist_here() -> None:
             f"badge {alt!r} names {match.group('workflow')}, which is not in .github/workflows/"
         )
         named.append(match.group("workflow"))
-    assert sorted(named) == ["codeql.yml", "lint.yml", "tests.yml"], (
-        f"the workflow badges are {named}; the repository runs {sorted(workflows)}"
-    )
+    assert sorted(named) == [
+        "codeql.yml",
+        "docs.yml",
+        "lint.yml",
+        "release.yml",
+        "tests.yml",
+    ], f"the workflow badges are {named}; expected the five documented workflows"
 
 
 def test_no_badge_queries_pypi_before_the_first_release() -> None:
