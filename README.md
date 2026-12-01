@@ -14,6 +14,12 @@
 <a href="https://github.com/lauren-framework/lauren-di/actions/workflows/lint.yml?query=branch%3Amain+event%3Apush">
     <img src="https://github.com/lauren-framework/lauren-di/actions/workflows/lint.yml/badge.svg?branch=main&event=push" alt="Lint">
 </a>
+<a href="https://github.com/lauren-framework/lauren-di/actions/workflows/docs.yml?query=branch%3Amain">
+    <img src="https://github.com/lauren-framework/lauren-di/actions/workflows/docs.yml/badge.svg?branch=main" alt="Documentation">
+</a>
+<a href="https://github.com/lauren-framework/lauren-di/actions/workflows/release.yml">
+    <img src="https://github.com/lauren-framework/lauren-di/actions/workflows/release.yml/badge.svg" alt="Release">
+</a>
 <a href="https://github.com/lauren-framework/lauren-di/actions/workflows/codeql.yml?query=branch%3Amain">
     <img src="https://github.com/lauren-framework/lauren-di/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL">
 </a>
