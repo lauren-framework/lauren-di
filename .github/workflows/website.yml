@@ -59,7 +59,10 @@ jobs:
       # session would otherwise repeat.
       - name: Install the Playwright browser
         run: cd website && bun install && npx playwright install --with-deps chromium
-      # No virtualenv is needed: the session drives bun and node (it runs with
-      # python=False), so `--no-venv` keeps the run to one interpreter.
+      # `--no-venv` because the session drives bun and node (it runs with
+      # python=False), so nox has no reason to create a virtualenv. `--extra dev`
+      # is still required and is not the same flag: without the dev extra uv
+      # builds an environment holding only the package, and the step fails with
+      # "Failed to spawn: nox" before the session starts.
       - name: Run the website session
-        run: uv run --dev nox -s website --no-venv
+        run: uv run --extra dev nox -s website --no-venv
