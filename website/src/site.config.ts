@@ -19,8 +19,17 @@ export const SITE = {
   repoUrl: "https://github.com/lauren-framework/lauren-di",
   /** Who operates the site; named in the terms and privacy policy. */
   operator: "the lauren-di maintainers",
-  /** Where people reach a human. Shown on /contact and in the legal pages; the form's mailto fallback. */
-  contactEmail: "platform@lauren-py.dev",
+  /**
+   * Where people reach a human. Shown on /contact and in the legal pages; the
+   * form's mailto fallback.
+   *
+   * Left empty on purpose: no address is published. Every consumer treats an
+   * empty value as "no address" — /contact and the contact form omit the
+   * mailto sentence entirely, the API's error payload sends `mailto: null`, and
+   * the legal pages fall back to the contact form alone. Setting a string here
+   * is the only change needed to publish one again.
+   */
+  contactEmail: "",
   /** Date the legal pages took effect (YYYY-MM-DD). Update it when their text changes. */
   effectiveDate: "2026-12-05",
   /**

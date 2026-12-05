@@ -1,0 +1,292 @@
+{
+ "findings": [
+  {
+   "id": "probe-hamburger-size",
+   "note": "hamburger 36x36",
+   "x": 16,
+   "y": 0,
+   "width": 36,
+   "height": 36
+  },
+  {
+   "id": "probe-hamburger-links",
+   "note": "drawer links: [\"Docs\",\"Get started\",\"API\",\"MCP\"]"
+  },
+  {
+   "id": "probe-hamburger-drawer-box",
+   "note": "drawer box {\"x\":0,\"y\":0,\"width\":136.15625,\"height\":812}"
+  },
+  {
+   "id": "probe-browse-size",
+   "note": "browse-documentation 343x32",
+   "x": 16,
+   "y": 61,
+   "width": 343,
+   "height": 32
+  },
+  {
+   "id": "probe-docs-drawer-links",
+   "note": "docs drawer nav links: 17"
+  },
+  {
+   "id": "probe-docs-drawer-scroll",
+   "note": "docs drawer geometry {\"dialogH\":812,\"viewportH\":812,\"scroller\":{\"h\":756,\"scrollH\":826}}",
+   "dialogH": 812,
+   "viewportH": 812,
+   "scroller": {
+    "h": 756,
+    "scrollH": 826
+   }
+  },
+  {
+   "id": "probe-search-size",
+   "note": "search button 38x32",
+   "x": 277,
+   "y": 2,
+   "width": 38,
+   "height": 32
+  },
+  {
+   "id": "probe-search-dialog-geometry",
+   "note": "search dialog {\"dialog\":{\"x\":16,\"y\":-75,\"width\":343,\"height\":962,\"top\":-75,\"right\":359,\"bottom\":887,\"left\":16},\"input\":{\"x\":53,\"y\":-74.5,\"width\":293,\"height\":48,\"top\":-74.5,\"right\":346,\"bottom\":-26.5,\"left\":53},\"list\":{\"x\":17,\"y\":-26,\"width\":341,\"height\":912,\"top\":-26,\"right\":358,\"bottom\":886,\"left\":17},\"inputFont\":\"14px\",\"viewportH\":812}",
+   "dialog": {
+    "x": 16,
+    "y": -75,
+    "width": 343,
+    "height": 962,
+    "top": -75,
+    "right": 359,
+    "bottom": 887,
+    "left": 16
+   },
+   "input": {
+    "x": 53,
+    "y": -74.5,
+    "width": 293,
+    "height": 48,
+    "top": -74.5,
+    "right": 346,
+    "bottom": -26.5,
+    "left": 53
+   },
+   "list": {
+    "x": 17,
+    "y": -26,
+    "width": 341,
+    "height": 912,
+    "top": -26,
+    "right": 358,
+    "bottom": 886,
+    "left": 17
+   },
+   "inputFont": "14px",
+   "viewportH": 812
+  },
+  {
+   "id": "probe-search-results",
+   "note": "11 results for \"scop\""
+  },
+  {
+   "id": "probe-copy-menu",
+   "note": "copy menu {\"rect\":{\"x\":0,\"y\":263,\"width\":175.015625,\"height\":147,\"top\":263,\"right\":175.015625,\"bottom\":410,\"left\":0},\"items\":[{\"text\":\"Copy as markdown\",\"w\":165,\"h\":32},{\"text\":\"Copy page URL\",\"w\":165,\"h\":32},{\"text\":\"View raw markdown\",\"w\":165,\"h\":32},{\"text\":\"Download .md\",\"w\":165,\"h\":32}]}",
+   "rect": {
+    "x": 0,
+    "y": 263,
+    "width": 175.015625,
+    "height": 147,
+    "top": 263,
+    "right": 175.015625,
+    "bottom": 410,
+    "left": 0
+   },
+   "items": [
+    {
+     "text": "Copy as markdown",
+     "w": 165,
+     "h": 32
+    },
+    {
+     "text": "Copy page URL",
+     "w": 165,
+     "h": 32
+    },
+    {
+     "text": "View raw markdown",
+     "w": 165,
+     "h": 32
+    },
+    {
+     "text": "Download .md",
+     "w": 165,
+     "h": 32
+    }
+   ]
+  },
+  {
+   "id": "probe-version-menu",
+   "note": "version menu {\"w\":264,\"h\":136,\"left\":70,\"right\":334,\"viewportW\":375,\"offscreen\":false,\"items\":[52,28]}",
+   "w": 264,
+   "h": 136,
+   "left": 70,
+   "right": 334,
+   "viewportW": 375,
+   "offscreen": false,
+   "items": [
+    52,
+    28
+   ]
+  },
+  {
+   "id": "probe-keyboard-name",
+   "note": "name with keyboard: {\"before\":{\"top\":291,\"bottom\":327,\"vh\":812},\"after\":{\"top\":291,\"bottom\":327,\"coveredPx\":0,\"vh\":812,\"keyboard\":336}}",
+   "before": {
+    "top": 291,
+    "bottom": 327,
+    "vh": 812
+   },
+   "after": {
+    "top": 291,
+    "bottom": 327,
+    "coveredPx": 0,
+    "vh": 812,
+    "keyboard": 336
+   }
+  },
+  {
+   "id": "probe-keyboard-email",
+   "note": "email with keyboard: {\"before\":{\"top\":349,\"bottom\":385,\"vh\":812},\"after\":{\"top\":349,\"bottom\":385,\"coveredPx\":0,\"vh\":812,\"keyboard\":336}}",
+   "before": {
+    "top": 349,
+    "bottom": 385,
+    "vh": 812
+   },
+   "after": {
+    "top": 349,
+    "bottom": 385,
+    "coveredPx": 0,
+    "vh": 812,
+    "keyboard": 336
+   }
+  },
+  {
+   "id": "probe-keyboard-message",
+   "note": "message with keyboard: {\"before\":{\"top\":407,\"bottom\":471,\"vh\":812},\"after\":{\"top\":407,\"bottom\":471,\"coveredPx\":0,\"vh\":812,\"keyboard\":336}}",
+   "before": {
+    "top": 407,
+    "bottom": 471,
+    "vh": 812
+   },
+   "after": {
+    "top": 407,
+    "bottom": 471,
+    "coveredPx": 0,
+    "vh": 812,
+    "keyboard": 336
+   }
+  },
+  {
+   "0": {
+    "id": "#contact-name",
+    "font": "16px",
+    "h": 36
+   },
+   "1": {
+    "id": "#contact-email",
+    "font": "16px",
+    "h": 36
+   },
+   "2": {
+    "id": "#contact-message",
+    "font": "16px",
+    "h": 64
+   },
+   "id": "probe-input-fonts",
+   "note": "contact field font sizes [{\"id\":\"#contact-name\",\"font\":\"16px\",\"h\":36},{\"id\":\"#contact-email\",\"font\":\"16px\",\"h\":36},{\"id\":\"#contact-message\",\"font\":\"16px\",\"h\":64}]"
+  },
+  {
+   "id": "probe-sticky-header",
+   "note": "sticky header after 1200px scroll {\"headerH\":37,\"headerTop\":0,\"firstHeadingTop\":-1045,\"vh\":812}",
+   "headerH": 37,
+   "headerTop": 0,
+   "firstHeadingTop": -1045,
+   "vh": 812
+  },
+  {
+   "id": "probe-anchor-scroll",
+   "note": "anchor landing {\"found\":false,\"targetTop\":null,\"headerH\":37}",
+   "found": false,
+   "targetTop": null,
+   "headerH": 37
+  },
+  {
+   "id": "probe-table-overflow",
+   "note": "reference table null"
+  },
+  {
+   "0": {
+    "text": "Get started",
+    "w": 125,
+    "h": 40
+   },
+   "1": {
+    "text": "Browse the docs",
+    "w": 154,
+    "h": 40
+   },
+   "2": {
+    "text": "MCP endpoint",
+    "w": 144,
+    "h": 40
+   },
+   "id": "probe-hero-320",
+   "note": "hero CTAs at 320px [{\"text\":\"Get started\",\"w\":125,\"h\":40},{\"text\":\"Browse the docs\",\"w\":154,\"h\":40},{\"text\":\"MCP endpoint\",\"w\":144,\"h\":40}]"
+  },
+  {
+   "0": {
+    "text": "lauren-di",
+    "w": 343,
+    "h": 24
+   },
+   "1": {
+    "text": "Terms of Service",
+    "w": 104,
+    "h": 16
+   },
+   "2": {
+    "text": "Privacy Policy",
+    "w": 87,
+    "h": 16
+   },
+   "3": {
+    "text": "Info",
+    "w": 23,
+    "h": 16
+   },
+   "4": {
+    "text": "Contact",
+    "w": 48,
+    "h": 16
+   },
+   "5": {
+    "text": "Docs",
+    "w": 32,
+    "h": 16
+   },
+   "6": {
+    "text": "MCP",
+    "w": 31,
+    "h": 16
+   },
+   "7": {
+    "text": "Source",
+    "w": 44,
+    "h": 16
+   },
+   "id": "probe-footer-links",
+   "note": "footer targets [{\"text\":\"lauren-di\",\"w\":343,\"h\":24},{\"text\":\"Terms of Service\",\"w\":104,\"h\":16},{\"text\":\"Privacy Policy\",\"w\":87,\"h\":16},{\"text\":\"Info\",\"w\":23,\"h\":16},{\"text\":\"Contact\",\"w\":48,\"h\":16},{\"text\":\"Docs\",\"w\":32,\"h\":16},{\"text\":\"MCP\",\"w\":31,\"h\":16},{\"text\":\"Source\",\"w\":44,\"h\":16}]"
+  }
+ ],
+ "consoleErrors": [
+  "Failed to load resource: net::ERR_TOO_MANY_REDIRECTS"
+ ]
+}

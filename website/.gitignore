@@ -16,6 +16,14 @@ public/api-data/
 .netlify/
 .wrangler/
 
+# --- Test artefacts --------------------------------------------------------
+# Playwright writes these when a run is interrupted or a trace is recorded; the
+# directories are listed in `eslint.config.mjs` for the same reason (linting a
+# generated trace reports the generator's code, not ours).
+test-results/
+playwright-report/
+coverage/
+
 # --- Local noise -----------------------------------------------------------
 *.log
 .env

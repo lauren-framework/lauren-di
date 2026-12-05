@@ -149,7 +149,7 @@ function CodeBlockCopyButton() {
       type="button"
       onClick={onClick}
       aria-label="Copy code block"
-      className="absolute top-2 right-2 rounded-md border border-zinc-700/60 bg-zinc-900/80 p-1.5 text-zinc-400 opacity-0 transition-opacity group-hover/code:opacity-100 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:opacity-100"
+      className="absolute top-2 right-2 inline-flex items-center justify-center rounded-md border border-zinc-700/60 bg-zinc-900/80 p-1.5 text-zinc-400 opacity-0 transition-opacity group-hover/code:opacity-100 hover:bg-zinc-800 hover:text-zinc-100 focus-visible:opacity-100 pointer-coarse:size-11 pointer-coarse:p-0 pointer-coarse:opacity-100"
     >
       {copied ? (
         <Check className="size-3.5 text-emerald-400" />
@@ -192,6 +192,74 @@ function flatten(node: React.ReactNode): string {
   return "";
 }
 
+/**
+ * Drop HTML comments before the markdown is parsed.
+ *
+ * The documentation uses HTML comments as machine-readable annotations — the
+ * `<!-- docs-contract: run -->` markers that `scripts/check_docs_contract.py`
+ * reads to decide which fenced blocks are executed, and section dividers. They
+ * are instructions to the tooling, not prose.
+ *
+ * They must be removed here rather than at render time, because `react-markdown`
+ * is configured without `rehype-raw` (deliberately: the docs are trusted, but a
+ * raw-HTML pipeline would execute any embedded markup). Without raw support an
+ * HTML comment is not a comment — it is character data — so it reaches the page
+ * as a visible text node and readers see the literal `<!-- docs-contract: run -->`
+ * between two code blocks.
+ *
+ * Comments inside fenced code blocks are left alone: there they are sample code
+ * the reader is meant to see. The stripper tracks fence state so a `<!--` inside
+ * a ```` ``` ```` block is preserved.
+ */
+export function stripHtmlComments(markdown: string): string {
+  const lines = markdown.split("\n");
+  let fence: string | null = null;
+  const out: string[] = [];
+  let inComment = false;
+
+  for (const line of lines) {
+    const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (!inComment && fenceMatch) {
+      fence = fence === null ? fenceMatch[1][0] : null;
+      out.push(line);
+      continue;
+    }
+    if (fence !== null) {
+      out.push(line);
+      continue;
+    }
+
+    // Handle one or more comments per line, with or without surrounding text.
+    let rest = line;
+    let cleaned = "";
+    while (rest.length > 0) {
+      if (inComment) {
+        const end = rest.indexOf("-->");
+        if (end === -1) {
+          rest = "";
+        } else {
+          rest = rest.slice(end + 3);
+          inComment = false;
+        }
+        continue;
+      }
+      const start = rest.indexOf("<!--");
+      if (start === -1) {
+        cleaned += rest;
+        rest = "";
+      } else {
+        cleaned += rest.slice(0, start);
+        rest = rest.slice(start + 4);
+        inComment = true;
+      }
+    }
+    // A line that was entirely a comment becomes blank, which keeps the blank
+    // line that separated the surrounding blocks.
+    out.push(cleaned);
+  }
+  return out.join("\n");
+}
+
 export function Markdown({ content }: { content: string }) {
   return (
     <div className="markdown-body">
@@ -200,7 +268,7 @@ export function Markdown({ content }: { content: string }) {
         rehypePlugins={[[rehypeHighlight, { ignoreMissing: true }]]}
         components={components}
       >
-        {content}
+        {stripHtmlComments(content)}
       </ReactMarkdown>
     </div>
   );

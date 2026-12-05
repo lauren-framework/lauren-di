@@ -55,6 +55,18 @@ const eslintConfig = [
       "build/**",
       "next-env.d.ts",
       "skills",
+      // Build output, not source. `.netlify/` holds a bundled copy of the app
+      // produced by the Netlify adapter and `repo-docs/` is the staged copy of
+      // the documentation that `nox -s website` writes; linting either reports
+      // thousands of findings against generated files and buries the handful
+      // that matter. Without these entries `npm run lint` exits non-zero on a
+      // clean tree, which is why the lint gate had become unusable (MF-009).
+      ".netlify/**",
+      "repo-docs/**",
+      ".vercel/**",
+      "coverage/**",
+      "playwright-report/**",
+      "test-results/**",
     ],
   },
 ];

@@ -174,7 +174,13 @@ def is_ignored(path: str, patterns: list[str]) -> bool:
         body = body.rstrip("/")
         if not body:
             continue
-        anchored = "/" in body
+        # A leading slash anchors to the repository root: `/site/` matches
+        # `site/index.html` but not `website/src/components/site/`, which is the
+        # difference the documentation site's shell components depend on.
+        anchored = body.startswith("/") or "/" in body
+        body = body.lstrip("/")
+        if not body:
+            continue
         matched = False
         for prefix in prefixes:
             name = prefix if anchored else prefix.rsplit("/", 1)[-1]
@@ -312,3 +318,60 @@ def test_the_two_scratch_decisions_are_explained() -> None:
         ".gitignore must record that prds/evidence/ is deliberately tracked, so the next "
         "reader does not 'clean up' the probes the PRDs cite"
     )
+
+
+def test_no_ignore_rule_hides_application_source(patterns: list[str]) -> None:
+    """No shipped source file is ignored, at any depth.
+
+    ``site/`` was once written unanchored, and an unanchored directory rule
+    matches every component of that name at every depth. It therefore swallowed
+    ``website/src/components/site/`` -- the documentation site's entire shell --
+    with two silent consequences: the files left version control, and Tailwind 4
+    (which skips ``.gitignore``'d paths) stopped generating every utility class
+    that appeared only there. Nothing failed; the header simply rendered 20px
+    short and the navigation drawers at half width.
+
+    A rule that hides source is always a defect, so this asserts the direction the
+    other tests do not: rather than listing what must be ignored, it walks the
+    tracked application source and requires all of it to survive the patterns.
+    """
+    source_roots = ("src", "website/src", "tests", "scripts", "docs", "prds", "examples")
+    # Only real source: packaging metadata, caches and agent transcripts are
+    # legitimately ignored, so the test would be vacuous if it flagged them.
+    source_suffixes = {".py", ".tsx", ".ts", ".css", ".md", ".mjs", ".json", ".mdx"}
+    skip_parts = {"__pycache__", ".cassette", ".egg-info", "node_modules", "repo-docs", "output"}
+    hidden: list[str] = []
+    for root in source_roots:
+        base = ROOT / root
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if not path.is_file():
+                continue
+            if path.suffix not in source_suffixes or skip_parts & set(path.parts):
+                continue
+            relative = path.relative_to(ROOT).as_posix()
+            if is_ignored(relative, patterns):
+                hidden.append(relative)
+    assert not hidden, f"application source is hidden by .gitignore: {sorted(hidden)[:5]}" + (
+        f" (+{len(hidden) - 5} more)" if len(hidden) > 5 else ""
+    )
+
+
+def test_the_website_shell_is_tracked(patterns: list[str]) -> None:
+    """The documentation site's shell components are committed, not just present.
+
+    Close to `test_no_ignore_rule_hides_application_source`, but checks the index
+    rather than the patterns: the files existing on disk and being unignored is not
+    enough if nobody ever ran ``git add``. Netlify builds from a checkout, so a file
+    that is untracked is a file the deployment does not have.
+    """
+    shell = ROOT / "website" / "src" / "components" / "site"
+    assert shell.is_dir(), "the website shell directory is missing"
+    expected = {path.relative_to(ROOT).as_posix() for path in shell.glob("*.tsx")}
+    assert expected, "the website shell contains no components"
+    for path in sorted(expected):
+        assert not is_ignored(path, patterns), f"{path} must not be ignored"
+    tracked = _tracked(sorted(expected))
+    missing = sorted(expected - tracked)
+    assert not missing, f"the website shell is not fully tracked; missing from the index: {missing}"

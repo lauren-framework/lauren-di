@@ -33,8 +33,12 @@ pip-wheel-metadata/
 MANIFEST
 
 # --- Documentation site ----------------------------------------------------
-# `nox -s docs` renders `docs/` + `mkdocs.yml` into `site/`.
-site/
+# `nox -s docs` renders `docs/` + `mkdocs.yml` into `site/`. The leading slash
+# anchors the pattern to the repository root: unanchored, `site/` also matched
+# `website/src/components/site/`, which silently removed the documentation
+# site's shell components from version control *and* from Tailwind's scanner
+# (Tailwind 4 skips .gitignore'd files), so their utilities never compiled.
+/site/
 
 # --- Test, coverage and type-checker caches --------------------------------
 .pytest_cache/

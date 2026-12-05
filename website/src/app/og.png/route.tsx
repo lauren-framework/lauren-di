@@ -27,7 +27,6 @@ export function GET() {
           color: "#18181b",
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={logoDataUri}
           alt=""

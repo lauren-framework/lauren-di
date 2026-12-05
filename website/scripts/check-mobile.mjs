@@ -23,11 +23,32 @@
  *   6. Every doc page shows its version tag and a "Copy page" control.
  *   7. If the docs chat is installed, its panel (driven against a mocked /api/chat, so no
  *      API key or network is needed) stays inside the viewport with a long answer and question.
+ *   8. The shell renders at its designed geometry: the header is the full `h-14`
+ *      (56px) bar, and the navigation drawer is a real 272–288px panel rather
+ *      than a content-width sliver.
+ *
+ * Gate 8 exists because both geometry failures happened *silently*: a
+ * `.gitignore` rule hid `src/components/site/` from Tailwind's scanner, so
+ * `h-14` and `w-72`/`max-w-[85vw]` were never compiled. Nothing overflowed, no
+ * page failed to render, and the header simply collapsed to 36px with a 136px
+ * drawer. A width assertion is the only thing that notices a missing utility.
  */
 import { chromium } from "playwright";
 
 const base = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
-const WIDTHS = [320, 375, 414];
+/**
+ * Portrait phone widths plus one short landscape viewport. The landscape entry
+ * exists because the search dialog is centred at 50%/50%: a fixed 450px panel
+ * that fits every portrait phone is taller than a 320px landscape viewport and
+ * therefore opens *off-screen*, with the input above the top edge. Only a short
+ * viewport can fail that way, so the gate has to include one.
+ */
+const VIEWPORTS = [
+  { width: 320, height: 800 },
+  { width: 375, height: 800 },
+  { width: 414, height: 800 },
+  { width: 568, height: 320, landscape: true },
+];
 const failures = [];
 const fail = (msg) => {
   failures.push(msg);
@@ -65,14 +86,48 @@ try {
     );
     process.exit(1);
   }
-  for (const width of WIDTHS) {
+  for (const { width, height, landscape } of VIEWPORTS) {
     const ctx = await browser.newContext({
-      viewport: { width, height: 800 },
+      viewport: { width, height },
       isMobile: true,
       hasTouch: true,
     });
     const page = await ctx.newPage();
-    const tag = `@${width}px`;
+    const tag = landscape ? `@${width}x${height}` : `@${width}px`;
+
+    // Reduced motion (WCAG 2.3.3 / MF-007): with the OS setting on, the drawer
+    // must arrive without travelling or scaling. Only asserted once, on the
+    // first viewport — the rule is a media query, not per-breakpoint.
+    if ((width === VIEWPORTS[0].width && !landscape)) {
+      const rm = await browser.newContext({
+        viewport: { width: 375, height: 812 },
+        isMobile: true,
+        hasTouch: true,
+        reducedMotion: "reduce",
+      });
+      const rmPage = await rm.newPage();
+      await rmPage.goto(base + (docs[1] ?? docs[0]), { waitUntil: "networkidle" });
+      await rmPage.getByRole("button", { name: /open navigation menu/i }).click();
+      await rmPage.waitForTimeout(150);
+      const m = await rmPage.evaluate(() => {
+        const d = document.querySelector("[role=dialog]");
+        if (!d) return null;
+        const cs = getComputedStyle(d);
+        const secs = (v) => Math.max(0, ...v.split(",").map((x) => parseFloat(x) || 0));
+        return {
+          anim: secs(cs.animationDuration),
+          trans: secs(cs.transitionDuration),
+          transform: cs.transform,
+        };
+      });
+      if (!m) fail("reduced motion: drawer did not open");
+      else {
+        if (m.transform !== "none") fail(`reduced motion: drawer has transform ${m.transform} (expected none)`);
+        if (m.anim > 0.05) fail(`reduced motion: animation-duration ${m.anim}s is not neutralised`);
+        if (m.trans > 0.05) fail(`reduced motion: transition-duration ${m.trans}s is not neutralised`);
+      }
+      await rm.close();
+    }
 
     for (const path of ["/", "/info", "/terms-of-service", "/privacy-policy", "/contact", ...docs]) {
       await page.goto(base + path, { waitUntil: "networkidle" });
@@ -90,6 +145,14 @@ try {
         if ((await page.getByText(/^v\d/).count()) === 0) {
           fail(`${path} ${tag}: no version tag on the page`);
         }
+        // The docs use HTML comments as tooling annotations (`<!-- docs-contract:
+        // run -->`). `markdown.tsx` strips them before parsing, because without
+        // `rehype-raw` react-markdown treats a comment as character data and
+        // renders it as visible text. Assert the rendered body, not the source.
+        const leaked = await page.evaluate(() =>
+          (document.querySelector("article, main")?.textContent ?? "").includes("<!--"),
+        );
+        if (leaked) fail(`${path} ${tag}: an HTML comment rendered as visible text`);
       }
     }
 
@@ -104,6 +167,31 @@ try {
       }
       await page.keyboard.press("Escape");
     }
+
+    // Shell geometry: a missing utility fails silently, so measure it.
+    const shell = await page.evaluate(() => {
+      const header = document.querySelector("header");
+      const h = header ? Math.round(header.getBoundingClientRect().height) : 0;
+      return { header: h };
+    });
+    // h-14 = 56px plus the header's 1px bottom border.
+    if (shell.header < 56 || shell.header > 58) {
+      fail(`header height ${shell.header}px ${tag}: expected 56-58px (h-14); is the shell compiled?`);
+    }
+    if ((await burger.isVisible())) {
+      await burger.click();
+      const drawerW = await page.evaluate(() => {
+        const nav = document.querySelector('nav[aria-label="Mobile main"]');
+        const panel = nav?.closest("[role=dialog]") ?? nav?.parentElement ?? null;
+        return panel ? Math.round(panel.getBoundingClientRect().width) : 0;
+      });
+      // w-72 = 288px, clamped by max-w-[85vw] on narrow screens.
+      const expected = Math.min(288, Math.round(width * 0.85));
+      if (Math.abs(drawerW - expected) > 2) {
+        fail(`nav drawer width ${drawerW}px ${tag}: expected ~${expected}px (w-72 / max-w-[85vw]); is the shell compiled?`);
+      }
+      await page.keyboard.press("Escape");
+    }
     const browse = page.getByText("Browse documentation");
     if (!(await browse.isVisible())) fail(`"Browse documentation" not visible ${tag}`);
     else {
@@ -111,7 +199,38 @@ try {
       if ((await page.getByRole("navigation", { name: /^documentation$/i }).count()) === 0) {
         fail(`docs drawer did not open ${tag}`);
       }
+      await page.keyboard.press("Escape");
     }
+
+    // Search dialog: the panel is positioned at 50%/50%, so a fixed height taller
+    // than the viewport is centred off-screen and the input becomes untappable.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Control+k");
+    await page.waitForTimeout(600);
+    const search = await page.evaluate(() => {
+      const d = document.querySelector('[data-slot="dialog-content"]');
+      if (!d) return null;
+      const rc = d.getBoundingClientRect();
+      const ir = d.querySelector("input")?.getBoundingClientRect();
+      return {
+        top: Math.round(rc.top),
+        bottom: Math.round(rc.bottom),
+        vh: window.innerHeight,
+        inputTop: ir ? Math.round(ir.top) : null,
+        inputBottom: ir ? Math.round(ir.bottom) : null,
+      };
+    });
+    if (search) {
+      if (search.top < 0 || search.bottom > search.vh) {
+        fail(`search dialog ${tag}: ${search.top}..${search.bottom} outside viewport (vh=${search.vh})`);
+      }
+      if (search.inputTop === null || search.inputTop < 0 || search.inputBottom > search.vh) {
+        fail(`search input ${tag}: top=${search.inputTop} not fully on screen (vh=${search.vh})`);
+      }
+    } else {
+      fail(`search dialog did not open from Ctrl+K ${tag}`);
+    }
+    await page.keyboard.press("Escape");
 
     // MCP playground responses must not widen the page.
     await page.goto(base + "/", { waitUntil: "networkidle" });
@@ -162,7 +281,7 @@ try {
     // The widget probes /api/chat after hydration; give it a moment to appear.
     await ask.first().waitFor({ timeout: 4000 }).catch(() => {});
     if ((await ask.count()) === 0) {
-      if (width === WIDTHS[0]) console.log("chat gate: skipped (chat widget not installed)");
+      if (width === VIEWPORTS[0].width) console.log("chat gate: skipped (chat widget not installed)");
     } else {
       await ask.click();
       const box = chat.getByLabel("Your question");

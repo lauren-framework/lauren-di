@@ -19,11 +19,25 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
         link: "text-primary underline-offset-4 hover:underline",
       },
+      // Touch-target floor (WCAG 2.5.5, MF-006 / ENH-004).
+      //
+      // Every size carries `pointer-coarse:min-h-11`: on a touch device each
+      // button is at least 44px tall, which is the AAA target size and the
+      // Apple HIG figure. `pointer-coarse` is a media query, so a mouse or
+      // trackpad at any window width keeps the original visual size — desktop
+      // geometry is untouched, which is why this lives in the shared primitive
+      // instead of at forty call sites.
+      //
+      // `icon` uses `pointer-coarse:size-11`, not `pointer-coarse:h-11 w-11`:
+      // `size-9` and `h-11 w-11` are different property groups to tailwind-merge,
+      // so the `h-11`/`w-11` pair silently loses to `size-9` and the button stays
+      // 36px. `size-11` overrides `size-9` correctly because both set the same
+      // group.
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
+        default: "h-9 px-4 py-2 has-[>svg]:px-3 pointer-coarse:min-h-11",
+        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        lg: "h-10 rounded-md px-6 has-[>svg]:px-4 pointer-coarse:min-h-11",
+        icon: "size-9 pointer-coarse:size-11",
       },
     },
     defaultVariants: {

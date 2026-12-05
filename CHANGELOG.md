@@ -63,6 +63,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `format` now writes and `format_check` checks). See `AGENTS.md` for the full list and
   the recorded deviations.
 
+### Fixed
+
+- The root `.gitignore` pattern `site/` is now anchored as `/site/`. Unanchored,
+  it also matched `website/src/components/site/`, which had two consequences: all
+  fourteen shell components of the documentation website were absent from version
+  control, so a clean clone could not build it; and Tailwind 4 (which honours
+  `.gitignore`) never scanned them, so every utility class used only in those
+  files was missing from the compiled CSS. `globals.css` also registers the
+  directory with `@source "../components/site"`, so the stylesheet no longer
+  depends on version-control state. `test_gitignore_contract.py` gained two
+  tests — no ignore rule may hide application source, and the fourteen files must
+  stay tracked — and its in-test matcher learned leading-slash anchoring.
+- `nox -s lint` covers `website/scripts`. `prek run --all-files` formats every
+  `*.py` in the tree, but `RUFF_TARGETS` did not name the site's Python tooling,
+  so the two gates disagreed: `lint` reported a formatted tree while the commit
+  hook reformatted `website/scripts/release_docs.py`, and the next full `nox` run
+  failed over a file nobody had edited. The target list now includes it, which is
+  what the existing `test_lint_and_format_check_the_same_corpus` contract was
+  written to prevent; that file was formatted once as a catch-up.
+- The documentation website is usable on phones: the header renders at its
+  declared height, both navigation drawers fit the viewport, the search dialog
+  fits a short landscape viewport (`max-h-[calc(100dvh-2rem)]`) instead of
+  opening off-screen, every non-inline control meets a 44x44 touch target, and
+  `prefers-reduced-motion` is honoured. The touch floors use Tailwind's
+  `pointer-coarse:` variant, so pointer-driven geometry is byte-identical to
+  before; `check-mobile.mjs` asserts all of it.
+
 ### Documentation
 
 - `prds/16-extensible-scopes.md` specifies **extensible scopes**: `ScopeDef` /

@@ -142,7 +142,13 @@ TY_NEGATIVE_RULE = "invalid-assignment"
 #: exclusion is one directory wide, not ``prds`` wide: the checker itself is
 #: linted and formatted like any other code (``tests/unit/test_noxfile_contract``
 #: asserts both halves).
-RUFF_TARGETS = ("src", "tests", "scripts", "examples", "prds", "noxfile.py")
+#: ``website/scripts`` is listed for the same reason as ``prds``: it holds the
+#: site's Python tooling (``release_docs.py``), and ``prek run --all-files``
+#: formats every ``*.py`` in the tree it can read. Leaving it out of this tuple
+#: meant ``nox -s lint`` reported a formatted tree while the commit hook
+#: reformatted the same file, so the two gates disagreed and the first full
+#: ``nox`` run after a commit failed for a file nobody had edited.
+RUFF_TARGETS = ("src", "tests", "scripts", "examples", "prds", "website/scripts", "noxfile.py")
 
 nox.options.default_venv_backend = "uv"
 nox.options.reuse_venv = "yes"

@@ -1,6 +1,29 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Explicit source registration for the site shell.
+ *
+ * Tailwind 4's automatic content detection walks up from this file to the git
+ * root and *skips every path .gitignore matches*. That made the whole stylesheet
+ * depend on version-control state: `.gitignore`'s unanchored `site/` pattern
+ * (meant for the mkdocs output) also matched `src/components/site/`, so none of
+ * the fourteen shell components contributed utilities. The header collapsed to
+ * 36px instead of `h-14`, the drawer lost `w-72`/`max-w-[85vw]` and rendered at
+ * 136px, and the search dialog lost `max-h-[400px]`.
+ *
+ * The `.gitignore` pattern is now anchored to the repository root, which fixes it
+ * at the cause. This block is the second line of defence: a stale index, a
+ * shallow clone or a `git archive` must not be able to change the compiled CSS.
+ *
+ * The path must name `components/site` **literally**. Reaching it through a
+ * parent or wildcard (`@source "../components"`) does not help: the walker lists
+ * the parent's children and drops the ignored one before descending, so the
+ * exclusion still applies. Verified against tailwindcss 4.3.5 — same repository,
+ * `.gitignore` still ignoring `src/components/site/`, `@source "../components"`
+ * emits no `h-14`, `@source "../components/site"` emits it.
+ */
+@source "../components/site";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -118,6 +141,42 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+/* WCAG 2.3.3 (Animation from Interactions) and MF-007 / ENH-005.
+ *
+ * The shell animates on nearly every interaction: the mobile drawer slides in
+ * from the left, dialogs zoom, dropdowns fade and slide, and the theme toggle
+ * transitions colour. For a reader with a vestibular disorder those are the
+ * motions that cause discomfort, and the media query is how they ask us to stop.
+ *
+ * Neutralising motion rather than the whole transition keeps the *state change*
+ * perceivable — content still fades in, it just does not travel or scale — so
+ * nothing becomes invisible for someone who also relies on the animation to
+ * notice that something opened.
+ *
+ * This is one global rule rather than `motion-reduce:` on forty class lists:
+ * the classes live in the vendored `ui/` primitives, and a rule that cannot be
+ * forgotten at a call site is the only kind that stays true.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Keep the fade (opacity is not motion) but remove every travel and scale, so
+     slots still read as "something changed" without the movement. */
+  [data-slot="sheet-content"],
+  [data-slot="dialog-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="popover-content"] {
+    transform: none !important;
   }
 }
 

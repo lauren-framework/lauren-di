@@ -87,12 +87,22 @@ def ref_exists(root: pathlib.Path, ref: str) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
     parser.add_argument("version", help="the NEW version, e.g. 1.1.0")
-    parser.add_argument("--title", required=True, help="release title shown in the version switcher")
-    parser.add_argument("--date", default=dt.date.today().isoformat(), help="release date (YYYY-MM-DD)")
-    parser.add_argument("--from-ref", help="git ref holding the OLD release's docs (default: v<old> or <old>)")
-    parser.add_argument("--from-worktree", action="store_true", help="snapshot the current docs/ instead of a ref")
+    parser.add_argument(
+        "--title", required=True, help="release title shown in the version switcher"
+    )
+    parser.add_argument(
+        "--date", default=dt.date.today().isoformat(), help="release date (YYYY-MM-DD)"
+    )
+    parser.add_argument(
+        "--from-ref", help="git ref holding the OLD release's docs (default: v<old> or <old>)"
+    )
+    parser.add_argument(
+        "--from-worktree", action="store_true", help="snapshot the current docs/ instead of a ref"
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 

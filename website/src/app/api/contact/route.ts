@@ -62,7 +62,15 @@ export async function POST(request: NextRequest) {
   }
   if (!(await deliver(parsed.data))) {
     return NextResponse.json(
-      { ok: false, error: "We could not send your message. Please email us instead.", mailto: SITE.contactEmail || null },
+      {
+        ok: false,
+        // With no published address the "email us instead" instruction would
+        // name a channel that does not exist, so the copy changes with it.
+        error: SITE.contactEmail
+          ? "We could not send your message. Please email us instead."
+          : "We could not send your message. Please try again later.",
+        mailto: SITE.contactEmail || null,
+      },
       { status: 502 }
     );
   }
