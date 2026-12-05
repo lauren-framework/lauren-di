@@ -146,6 +146,7 @@ the standard ones, and each of which is a thirteenth-and-later session name:
 | `llms_check` | `llms-full.txt` and `llms.txt` still match `lauren_di.__all__` |
 | `prds` | `prds/check_consistency.py` over the PRD corpus |
 | `prds_evidence` | re-run the evidence probes behind the `E-nnn` citations and diff their transcripts |
+| `website` | type-check, build and HTTP-gate the Next.js site in `website/` (`tsc`, `next build`, Playwright mobile check, SEO check) |
 | `release_test` | build, validate, install the wheel into a scratch directory and import it |
 | `ci` | the aggregator |
 

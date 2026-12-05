@@ -1,0 +1,65 @@
+name: website
+
+# Type-checks, builds and gates the documentation website in website/ (the
+# Next.js site that serves docs/ at version-tagged URLs). The commands live in
+# the `website` nox session, so a local run and CI cannot drift:
+#
+#     uv run nox -s website
+#
+# Deployment is a separate, explicit step (see DEPLOYMENT.md); this workflow
+# never publishes.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "docs/**"
+      - "CHANGELOG.md"
+      - "netlify.toml"
+      - "wrangler.jsonc"
+      - "noxfile.py"
+      - ".github/workflows/website.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "docs/**"
+      - "CHANGELOG.md"
+      - "netlify.toml"
+      - "wrangler.jsonc"
+      - "noxfile.py"
+      - ".github/workflows/website.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: website-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    name: website
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
+      # The mobile gate drives a real Chromium; install it before the session
+      # runs, and cache nothing — the browser download is the slow part the
+      # session would otherwise repeat.
+      - name: Install the Playwright browser
+        run: cd website && bun install && npx playwright install --with-deps chromium
+      # No virtualenv is needed: the session drives bun and node (it runs with
+      # python=False), so `--no-venv` keeps the run to one interpreter.
+      - name: Run the website session
+        run: uv run --dev nox -s website --no-venv

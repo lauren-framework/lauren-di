@@ -23,6 +23,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still resolvable (D-68). Both the close walk and the cache lookup are loops, so
   a 2,000-level chain resolves and closes without touching the interpreter's
   stack.
+- **A documentation website** in `website/`: a Next.js site that serves the
+  markdown in `docs/` at version-tagged URLs (`/docs/<version>/<page>`), shows a
+  version badge and switcher, and freezes old releases as snapshots. Every page
+  is copyable as markdown — a "Copy page" control, a raw endpoint at
+  `/api/docs/<version>/<page>.md`, a per-version `bundle.md` and baked static
+  copies — plus a read-only MCP endpoint at `/api/mcp` and an `llms.txt` index,
+  so a human, a phone and a coding agent read the same source. Pages keep the
+  address they have in the repository (`docs/guides/scopes.md` is
+  `/docs/<version>/guides/scopes`), and the repository's `CHANGELOG.md` is
+  served as the changelog page rather than copied into `docs/`. `sitemap.xml`,
+  Open Graph/Twitter metadata, footer pages (terms, privacy, info, contact) and
+  a mobile gate (`bun run check:mobile`, Playwright, no horizontal overflow at
+  320/375/414 px) are included; `bun run typecheck`, `build`, `check:mobile` and
+  `check:seo` all pass. The intake navigation is `docs/_nav.json`.
+- The site is **deployed at <https://lauren-di.lauren-py.dev>** (Netlify project
+  `lauren-di-docs`, `force_ssl` on, Let's Encrypt certificate for
+  `*.lauren-py.dev`). `nox -s website` is the gate that proves the build and the
+  two browser checks before a deploy, and `.github/workflows/website.yml` runs it
+  in CI.
+- `DEPLOYMENT.md`: how to build, gate, deploy (Netlify at
+  `https://lauren-di.lauren-py.dev`, or the Cloudflare/Wasmer static export),
+  add the logo, release a version and roll back.
 
 ### Changed
 

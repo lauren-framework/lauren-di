@@ -1,0 +1,35 @@
+[
+  {
+    "name": "Start here",
+    "docs": [
+      { "slug": "index", "title": "Overview" },
+      { "slug": "getting-started", "title": "Getting started" }
+    ]
+  },
+  {
+    "name": "Guides",
+    "docs": [],
+    "include": ["guides"]
+  },
+  {
+    "name": "In depth",
+    "docs": [
+      { "slug": "visibility", "title": "Module visibility" },
+      { "slug": "concurrency", "title": "Async and concurrency" },
+      { "slug": "errors", "title": "Error catalogue" },
+      { "slug": "design", "title": "Design notes" },
+      { "slug": "migration", "title": "Migration from lauren" }
+    ]
+  },
+  {
+    "name": "Practical",
+    "docs": [
+      { "slug": "recipes", "title": "Recipes" },
+      { "slug": "troubleshooting", "title": "Troubleshooting" }
+    ]
+  },
+  {
+    "name": "Reference",
+    "docs": [{ "slug": "reference", "title": "API reference" }]
+  }
+]

@@ -89,3 +89,8 @@ Thumbs.db
 # the working tree on every run. Deliberately *not* the same decision as
 # `prds/evidence/`, which is tracked because PRDs 02-08 cite its probe ids.
 tests/.cassette/
+
+# --- Host tooling ----------------------------------------------------------
+# `netlify link` writes `.netlify/state.json` (the project id) into the repo
+# root; it is machine-local, so it is ignored rather than committed.
+.netlify/

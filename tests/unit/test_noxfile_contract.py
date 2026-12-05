@@ -1204,17 +1204,27 @@ def test_sessions_use_the_uv_backend(noxfile: Any) -> None:
     assert noxfile.nox.options.default_venv_backend == "uv"
 
 
+#: Executables that live *outside* the session's virtualenv by design: the runner
+#: itself (``uv``/``nox``) and the non-Python toolchains a session drives. Every
+#: entry is named so that adding one is a decision, not an accident.
+EXTERNAL_EXECUTABLES = ("uv", "nox", "bun", "node")
+
+
 def test_no_session_sidesteps_its_own_environment(noxfile: Any) -> None:
-    """``external=True`` is for ``uv`` and ``nox`` themselves, never a Python tool.
+    """``external=True`` is for the runner and non-Python toolchains, never a Python tool.
 
     A Python tool run with ``external=True`` resolves against the project ``.venv``
     instead of the session's interpreter and silently defeats the multi-version run.
+    The allowlist is exact: a command expression must be one of
+    ``EXTERNAL_EXECUTABLES`` (matched on the line that carries ``external=True`` or
+    the few lines before it), so a new external tool is a visible edit here too.
     """
     source = NOXFILE.read_text(encoding="utf-8")
     for match in re.finditer(r"external=True", source):
         context = source[max(0, match.start() - 400) : match.start()]
-        assert re.search(r'"uv"|nox_bin', context), (
-            "external=True is used on something that is neither `uv` nor `nox`: " + context[-200:]
+        allowed = [f'"{name}"' for name in EXTERNAL_EXECUTABLES] + ["nox_bin"]
+        assert any(token in context for token in allowed), (
+            f"external=True is used on something outside {EXTERNAL_EXECUTABLES}: " + context[-200:]
         )
 
 
