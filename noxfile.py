@@ -44,10 +44,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import tempfile
+import time
+import urllib.request
 from pathlib import Path
 
 import nox
@@ -139,7 +142,13 @@ TY_NEGATIVE_RULE = "invalid-assignment"
 #: exclusion is one directory wide, not ``prds`` wide: the checker itself is
 #: linted and formatted like any other code (``tests/unit/test_noxfile_contract``
 #: asserts both halves).
-RUFF_TARGETS = ("src", "tests", "scripts", "examples", "prds", "noxfile.py")
+#: ``website/scripts`` is listed for the same reason as ``prds``: it holds the
+#: site's Python tooling (``release_docs.py``), and ``prek run --all-files``
+#: formats every ``*.py`` in the tree it can read. Leaving it out of this tuple
+#: meant ``nox -s lint`` reported a formatted tree while the commit hook
+#: reformatted the same file, so the two gates disagreed and the first full
+#: ``nox`` run after a commit failed for a file nobody had edited.
+RUFF_TARGETS = ("src", "tests", "scripts", "examples", "prds", "website/scripts", "noxfile.py")
 
 nox.options.default_venv_backend = "uv"
 nox.options.reuse_venv = "yes"
@@ -675,6 +684,105 @@ def prds_evidence(session: nox.Session) -> None:
 
 
 # ---------------------------------------------------------------------------
+# The documentation website (website/)
+# ---------------------------------------------------------------------------
+WEBSITE_DIR = ROOT / "website"
+
+
+@nox.session(python=False, name="website")
+def website(session: nox.Session) -> None:
+    """Type-check, build and gate the Next.js documentation site in ``website/``.
+
+    The site reads the markdown in ``docs/`` at build time, so this session
+    stages ``docs/`` — and the repository ``CHANGELOG.md``, which the site serves
+    as its changelog page — into ``website/repo-docs/`` first: the same step the
+    Netlify and Docker builds run.
+
+    Four gates, in the order a failure is cheapest to fix:
+
+    1. ``tsc --noEmit`` (``bun run typecheck``),
+    2. ``next build`` (``bun run build``),
+    3. ``check-mobile`` — Playwright: no horizontal overflow at 320/375/414 px,
+       the nav reachable, a version tag and the copy control on every doc page,
+    4. ``check-seo`` — OG/Twitter tags, canonical, footer links, the contact
+       form, a noindex 404, and that the logo, favicon and OG image resolve.
+
+    Steps 3 and 4 fetch a running server, so the session starts the built
+    standalone server on ``PORT`` (default 3000) and stops it afterwards. It
+    needs Node, ``bun`` and a Playwright Chromium (``npx playwright install
+    chromium``); none are Python dependencies, which is why this session does
+    not create a virtualenv. Pass ``--skip-browser`` to run only the type-check
+    and the build when no browser is installed.
+
+    This is a thirteenth-and-later session: ``.github/workflows/website.yml``
+    runs it, so the commands exist here once rather than in the workflow.
+    """
+    if not (WEBSITE_DIR / "package.json").is_file():
+        session.skip("website/ is not present")
+
+    repo_docs = WEBSITE_DIR / "repo-docs"
+    shutil.rmtree(repo_docs, ignore_errors=True)
+    repo_docs.mkdir(parents=True)
+    for entry in DOCS_DIR.iterdir():
+        destination = repo_docs / entry.name
+        if entry.is_dir():
+            shutil.copytree(entry, destination)
+        else:
+            shutil.copy2(entry, destination)
+    changelog = ROOT / "CHANGELOG.md"
+    if changelog.is_file():
+        shutil.copy2(changelog, repo_docs / changelog.name)
+
+    # ``bun`` is named literally rather than through a variable so that the
+    # command expression beside the ``external`` flag stays readable by
+    # ``tests/unit/test_noxfile_contract.py``; nox resolves it on PATH.
+    with session.chdir(WEBSITE_DIR):
+        session.run("bun", "install", external=True)
+        session.run("bun", "run", "typecheck", external=True)
+        session.run("bun", "run", "build", external=True)
+
+    if "--skip-browser" in session.posargs:
+        session.log("website: skipping check:mobile and check:seo (--skip-browser)")
+        return
+
+    server = WEBSITE_DIR / ".next" / "standalone" / "server.js"
+    if not server.is_file():
+        session.error("the build produced no .next/standalone/server.js")
+    port = os.environ.get("PORT", "3000")
+    base_url = f"http://localhost:{port}"
+    session.log(f"website: starting the built server on {base_url} for the HTTP gates")
+    process = subprocess.Popen(
+        ["node", "server.js"],
+        cwd=server.parent,
+        env={**os.environ, "PORT": port, "NODE_ENV": "production"},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            try:
+                with urllib.request.urlopen(f"{base_url}/api/docs", timeout=2) as response:
+                    if response.status == 200:
+                        break
+            except OSError:
+                # ``URLError`` and ``HTTPError`` are both ``OSError`` subclasses;
+                # anything here just means the server is not up yet.
+                time.sleep(0.5)
+        else:
+            session.error(f"the server did not answer on {base_url} within 60s")
+        with session.chdir(WEBSITE_DIR):
+            session.run("bun", "run", "check:mobile", base_url, external=True)
+            session.run("bun", "run", "check:seo", base_url, external=True)
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            process.kill()
+
+
+# ---------------------------------------------------------------------------
 # Build and release
 # ---------------------------------------------------------------------------
 def _clean_build_artifacts() -> None:
@@ -865,6 +973,7 @@ def ci(session: nox.Session) -> None:
         ("prds", []),
         ("prds_evidence", []),
         ("docs", []),
+        ("website", []),
         ("build_check", []),
         ("prek", []),
     ]

@@ -1,0 +1,31 @@
+# --- Dependencies and build outputs ---------------------------------------
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# --- Staged docs and baked static data ------------------------------------
+# `repo-docs/` is a copy of ../docs made by nox, Netlify and the Dockerfile;
+# `public/api-data/` is the static-export equivalent of /api/docs. Neither is
+# source: the markdown in ../docs is.
+repo-docs/
+public/api-data/
+.pages-excluded-api/
+
+# --- Host caches -----------------------------------------------------------
+.netlify/
+.wrangler/
+
+# --- Test artefacts --------------------------------------------------------
+# Playwright writes these when a run is interrupted or a trace is recorded; the
+# directories are listed in `eslint.config.mjs` for the same reason (linting a
+# generated trace reports the generator's code, not ours).
+test-results/
+playwright-report/
+coverage/
+
+# --- Local noise -----------------------------------------------------------
+*.log
+.env
+.env.local
+.env.*.local

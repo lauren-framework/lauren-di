@@ -49,6 +49,7 @@ uv run nox -s llms_check            # every lauren_di.__all__ symbol documented 
 uv run nox -s prds                  # prds/check_consistency.py: the PRD corpus
 uv run nox -s prds_evidence         # re-run the E-nnn evidence probes (needs ../lauren-framework)
 uv run nox -s parity                # the behaviour matrix against ../lauren-framework
+uv run nox -s website               # type-check, build, mobile + SEO gates for the site in website/
 
 # Packaging
 uv run nox -s build                 # sdist + wheel into a clean dist/ (uv build)
@@ -204,7 +205,7 @@ its own matcher against real `git check-ignore`.
 ```bash
 uv run nox       # lint, typecheck, tests 3.10–3.15 under the floor, build_check, prek
 uv run nox -s ci # the above plus typing, examples, coverage, parity, llms_check,
-                 # docs_contract, prds, prds_evidence and docs
+                 # docs_contract, prds, prds_evidence, docs and website
 ```
 
 If a session fails, fix the cause. **Never weaken a gate to get green** — do not

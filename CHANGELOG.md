@@ -26,6 +26,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still resolvable (D-68). Both the close walk and the cache lookup are loops, so
   a 2,000-level chain resolves and closes without touching the interpreter's
   stack.
+- **A documentation website** in `website/`: a Next.js site that serves the
+  markdown in `docs/` at version-tagged URLs (`/docs/<version>/<page>`), shows a
+  version badge and switcher, and freezes old releases as snapshots. Every page
+  is copyable as markdown — a "Copy page" control, a raw endpoint at
+  `/api/docs/<version>/<page>.md`, a per-version `bundle.md` and baked static
+  copies — plus a read-only MCP endpoint at `/api/mcp` and an `llms.txt` index,
+  so a human, a phone and a coding agent read the same source. Pages keep the
+  address they have in the repository (`docs/guides/scopes.md` is
+  `/docs/<version>/guides/scopes`), and the repository's `CHANGELOG.md` is
+  served as the changelog page rather than copied into `docs/`. `sitemap.xml`,
+  Open Graph/Twitter metadata, footer pages (terms, privacy, info, contact) and
+  a mobile gate (`bun run check:mobile`, Playwright, no horizontal overflow at
+  320/375/414 px) are included; `bun run typecheck`, `build`, `check:mobile` and
+  `check:seo` all pass. The intake navigation is `docs/_nav.json`.
+- The site is **deployed at <https://lauren-di.lauren-py.dev>** (Netlify project
+  `lauren-di-docs`, `force_ssl` on, Let's Encrypt certificate for
+  `*.lauren-py.dev`). `nox -s website` is the gate that proves the build and the
+  two browser checks before a deploy, and `.github/workflows/website.yml` runs it
+  in CI.
+- `DEPLOYMENT.md`: how to build, gate, deploy (Netlify at
+  `https://lauren-di.lauren-py.dev`, or the Cloudflare/Wasmer static export),
+  add the logo, release a version and roll back.
 
 - **Extensible scopes** (PRD 16, D-71 … D-84). A scope is anything with a `name`, a
   `rank` and a `carrier` (the `runtime_checkable` protocol `ScopeLike`); `ScopeDef`
@@ -93,6 +115,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `max_scope_depth` as the primary way to bound nesting: use `scope(level=...)` and
   the ladder's order. The cap is not removed; it is the backstop for a valid order
   repeated too deep.
+
+### Fixed
+
+- The root `.gitignore` pattern `site/` is now anchored as `/site/`. Unanchored,
+  it also matched `website/src/components/site/`, which had two consequences: all
+  fourteen shell components of the documentation website were absent from version
+  control, so a clean clone could not build it; and Tailwind 4 (which honours
+  `.gitignore`) never scanned them, so every utility class used only in those
+  files was missing from the compiled CSS. `globals.css` also registers the
+  directory with `@source "../components/site"`, so the stylesheet no longer
+  depends on version-control state. `test_gitignore_contract.py` gained two
+  tests — no ignore rule may hide application source, and the fourteen files must
+  stay tracked — and its in-test matcher learned leading-slash anchoring.
+- `nox -s lint` covers `website/scripts`. `prek run --all-files` formats every
+  `*.py` in the tree, but `RUFF_TARGETS` did not name the site's Python tooling,
+  so the two gates disagreed: `lint` reported a formatted tree while the commit
+  hook reformatted `website/scripts/release_docs.py`, and the next full `nox` run
+  failed over a file nobody had edited. The target list now includes it, which is
+  what the existing `test_lint_and_format_check_the_same_corpus` contract was
+  written to prevent; that file was formatted once as a catch-up.
+- The documentation website is usable on phones: the header renders at its
+  declared height, both navigation drawers fit the viewport, the search dialog
+  fits a short landscape viewport (`max-h-[calc(100dvh-2rem)]`) instead of
+  opening off-screen, every non-inline control meets a 44x44 touch target, and
+  `prefers-reduced-motion` is honoured. The touch floors use Tailwind's
+  `pointer-coarse:` variant, so pointer-driven geometry is byte-identical to
+  before; `check-mobile.mjs` asserts all of it.
 
 ### Documentation
 
