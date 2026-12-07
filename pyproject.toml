@@ -66,7 +66,7 @@ dev = [
     # with whatever the new version reports.
     "mypy==1.20.2",
     "ruff==0.15.22",
-    "ty==0.0.113",
+    "ty==1.1.0",
     "prek==0.5.12",
     "nox>=2025.2.9",
     # ``tests/packaging/`` builds the wheel, using the project's own builder.
