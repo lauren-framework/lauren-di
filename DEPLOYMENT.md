@@ -111,8 +111,10 @@ The production site was created and deployed this way on 2026-12-05:
 | TLS | Let's Encrypt `*.lauren-py.dev`, `ssl: true`, valid 2026-11-05 → 2027-02-03 |
 
 - `sites:create` with the team *name* as `--account-slug` returns `404 Not Found`; use the slug.
-- `publish` in `netlify.toml` is `website/.next` (resolved from the repo root). A bare `.next` makes
-  the Next.js plugin fail with "publish directory was not found".
+- `publish` in `netlify.toml` is `.next`. It is resolved **relative to `base`** (`website`), so
+  `.next` resolves to `website/.next` and the Next.js plugin finds it. `website/.next` resolves to
+  `website/website/.next` and fails with "publish directory was not found". `netlify build --dry`
+  prints the resolved `publish` path — check it after any edit to `[build]`.
 - Commit the `.netlify/` line the CLI adds to `.gitignore`.
 - **Deploy before attaching the domain.** `netlify api updateSite --data
   '{"site_id":"<id>","custom_domain":"<host>"}'` posts the field one level too deep for this
@@ -254,7 +256,7 @@ redeploy.
 | Symptom | Cause / fix |
 | - | - |
 | `sites:create` → `404 Not Found` | Used the team name as `--account-slug`; use the slug from `listAccountsForUser` |
-| Netlify: "publish directory was not found" | `publish` must be `website/.next` in the root `netlify.toml` |
+| Netlify: "publish directory was not found" | `publish` must be `.next` in the root `netlify.toml`: it is resolved relative to `base = "website"`, so `website/.next` becomes `website/website/.next` |
 | `check:mobile` / `check:seo` crash on "undefined" or find no pages | The server cannot see the docs: copy `docs/` (and `CHANGELOG.md`) to `website/repo-docs/` before `bun run build` |
 | `/docs/<version>/guides/...` is 404 | The page is not in `docs/` at that path, or a frozen snapshot predates it. Archived versions only have the pages that release shipped |
 | The changelog page is 404 | `CHANGELOG.md` is not beside the served docs: `cp ../CHANGELOG.md repo-docs/` (the deploy configs already do this) |

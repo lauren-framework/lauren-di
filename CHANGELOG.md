@@ -118,6 +118,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Netlify builds of the documentation website failed with "Your publish
+  directory was not found at: /opt/build/repo/website/website/.next". `publish`
+  is resolved relative to `base`, so `base = "website"` plus
+  `publish = "website/.next"` produced `website/website/.next`; it is now
+  `.next`. The `netlify.toml` comment and `DEPLOYMENT.md` claimed the opposite
+  rule and are corrected; `netlify build --dry` prints the resolved path, so the
+  fix is checkable locally.
 - The root `.gitignore` pattern `site/` is now anchored as `/site/`. Unanchored,
   it also matched `website/src/components/site/`, which had two consequences: all
   fourteen shell components of the documentation website were absent from version
